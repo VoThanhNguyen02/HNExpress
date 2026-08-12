@@ -1,42 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import AdminLayout from './layouts/AdminLayout.jsx'
+import DashboardPage from './pages/DashboardPage.jsx'
+import DispatchPage from './pages/DispatchPage.jsx'
+import OrdersPage from './pages/OrdersPage.jsx'
+import ShippersPage from './pages/ShippersPage.jsx'
+import WarehousesPage from './pages/WarehousesPage.jsx'
+import CustomersPage from './pages/CustomersPage.jsx'
+import CodPage from './pages/CodPage.jsx'
+import ReportsPage from './pages/ReportsPage.jsx'
 
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+function App() {
+  const [currentPage, setCurrentPage] = useState('dashboard')
 
-export default function App() {
-  const [shipments, setShipments] = useState([])
-  const [message, setMessage] = useState('Đang kết nối...')
-
-  async function loadShipments() {
-    try {
-      const response = await fetch(`${apiUrl}/api/shipments`)
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      setShipments(await response.json())
-      setMessage('Hệ thống đã kết nối')
-    } catch (error) {
-      setMessage(`Chưa kết nối được backend: ${error.message}`)
-    }
+  function renderPage() {
+    if (currentPage === 'orders') return <OrdersPage />
+    if (currentPage === 'dispatch') return <DispatchPage />
+    if (currentPage === 'shippers') return <ShippersPage />
+    if (currentPage === 'warehouses') return <WarehousesPage />
+    if (currentPage === 'customers') return <CustomersPage />
+    if (currentPage === 'cod') return <CodPage />
+    if (currentPage === 'reports') return <ReportsPage />
+    return <DashboardPage />
   }
 
-  useEffect(() => { loadShipments() }, [])
-
   return (
-    <main>
-      <section className="hero">
-        <p className="eyebrow">GIAO HÀNG NHANH & AN TOÀN</p>
-        <h1>HNExpress</h1>
-        <p>Khung dự án React + ASP.NET Core + MySQL đã sẵn sàng.</p>
-        <span className="status">{message}</span>
-      </section>
-      <section className="card">
-        <div className="title-row">
-          <h2>Đơn vận chuyển</h2>
-          <button onClick={loadShipments}>Làm mới</button>
-        </div>
-        {shipments.length === 0
-          ? <p className="empty">Chưa có đơn nào. API đang sẵn sàng nhận dữ liệu.</p>
-          : <ul>{shipments.map(item => <li key={item.id}><strong>{item.trackingNumber}</strong> — {item.status}</li>)}</ul>}
-      </section>
-    </main>
+    <AdminLayout currentPage={currentPage} onPageChange={setCurrentPage}>
+      {renderPage()}
+    </AdminLayout>
   )
 }
 
+export default App
