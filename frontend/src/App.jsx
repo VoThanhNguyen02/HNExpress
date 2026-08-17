@@ -8,9 +8,19 @@ import WarehousesPage from './pages/WarehousesPage.jsx'
 import CustomersPage from './pages/CustomersPage.jsx'
 import CodPage from './pages/CodPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
+import LoginPage from './pages/LoginPage.jsx'
+import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
+import { getStoredSession, logout } from './services/authService.js'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
+  const [session, setSession] = useState(() => getStoredSession())
+
+  function handleLogout() {
+    logout()
+    setSession(null)
+    setCurrentPage('dashboard')
+  }
 
   function renderPage() {
     if (currentPage === 'orders') return <OrdersPage />
@@ -23,11 +33,11 @@ function App() {
     return <DashboardPage />
   }
 
-  return (
-    <AdminLayout currentPage={currentPage} onPageChange={setCurrentPage}>
+  return <ProtectedRoute isAuthenticated={Boolean(session)} fallback={<LoginPage onLogin={setSession} />}>
+    <AdminLayout currentPage={currentPage} onPageChange={setCurrentPage} user={session?.user} onLogout={handleLogout}>
       {renderPage()}
     </AdminLayout>
-  )
+  </ProtectedRoute>
 }
 
 export default App

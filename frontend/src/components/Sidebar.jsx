@@ -11,7 +11,9 @@ const navigation = [
   { id: 'reports', icon: '◫', label: 'Báo cáo' },
 ]
 
-function Sidebar({ open, collapsed, onClose, onToggleCollapsed, currentPage, onPageChange }) {
+function Sidebar({ open, collapsed, onClose, onToggleCollapsed, currentPage, onPageChange, user, onLogout }) {
+  const initials = user?.name?.split(' ').slice(-2).map((part) => part[0]).join('').toUpperCase() || 'NV'
+
   function handleNavigation(pageId) {
     if (navigation.some((item) => item.id === pageId)) onPageChange(pageId)
     onClose()
@@ -39,7 +41,11 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapsed, currentPage, onP
         <nav className="sidebar-nav">
           {navigation.map((item) => <button key={item.id} className={currentPage === item.id ? 'active' : ''} title={collapsed ? item.label : undefined} onClick={() => handleNavigation(item.id)}><span className="nav-icon">{item.icon}</span><span className="nav-label">{item.label}</span></button>)}
         </nav>
-        <div className="sidebar-footer"><div className="user-avatar">NV</div><div><strong>Nguyễn Văn A</strong><small>Administrator</small></div><span>⌄</span></div>
+        <div className="sidebar-footer">
+          <div className="user-avatar">{initials}</div>
+          <div><strong>{user?.name || 'Nguyễn Văn A'}</strong><small>{user?.role || 'Administrator'}</small></div>
+          <button className="sidebar-logout" type="button" title="Đăng xuất" aria-label="Đăng xuất" onClick={onLogout}>↪</button>
+        </div>
       </aside>
     </>
   )
