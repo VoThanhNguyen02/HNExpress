@@ -63,6 +63,41 @@ export async function login({ email, password, remember }) {
   return session
 }
 
+export async function register({
+  fullName,
+  email,
+  phone,
+  password,
+  confirmPassword,
+}) {
+  const response = await fetch(`${API_URL}/api/auth/register`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      fullName: fullName.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      password,
+      confirmPassword,
+    }),
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    const validationMessage = data.errors
+      ? Object.values(data.errors).flat().join(' ')
+      : null
+
+    throw new Error(
+      data.message || validationMessage || 'Không thể đăng ký tài khoản.',
+    )
+  }
+  return data
+}
+
 export function logout() {
   localStorage.removeItem(LOCAL_SESSION_KEY)
   sessionStorage.removeItem(TEMP_SESSION_KEY)

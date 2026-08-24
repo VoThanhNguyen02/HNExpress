@@ -2,7 +2,7 @@ import { useState } from 'react'
 import hnExpressLogo from '../assets/hn-express-logo.png'
 import { login } from '../services/authService.js'
 
-function LoginPage({ onLogin }) {
+function LoginPage({ onLogin, onGoToRegister }) {
   const [email, setEmail] = useState('admin@hnexpress.vn')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
@@ -35,15 +35,33 @@ function LoginPage({ onLogin }) {
       <section className="login-visual" aria-label="Giới thiệu HN Express">
         <div className="login-visual-content">
           <span className="login-kicker">LOGISTICS MANAGEMENT SYSTEM</span>
-          <h1>Điều hành giao vận<br />nhanh hơn mỗi ngày.</h1>
-          <p>Theo dõi đơn hàng, kho vận và đội ngũ giao nhận trên một nền tảng thống nhất.</p>
+          <h1>
+            Điều hành giao vận
+            <br />
+            nhanh hơn mỗi ngày.
+          </h1>
+          <p>
+            Theo dõi đơn hàng, kho vận và đội ngũ giao nhận trên một nền tảng
+            thống nhất.
+          </p>
           <div className="login-features">
-            <span><b>✓</b> Theo dõi trạng thái thời gian thực</span>
-            <span><b>✓</b> Điều phối tập trung và chính xác</span>
-            <span><b>✓</b> Quản lý COD minh bạch</span>
+            <span>
+              <b>✓</b> Theo dõi trạng thái thời gian thực
+            </span>
+            <span>
+              <b>✓</b> Điều phối tập trung và chính xác
+            </span>
+            <span>
+              <b>✓</b> Quản lý COD minh bạch
+            </span>
           </div>
         </div>
-        <div className="login-route" aria-hidden="true"><i /><i /><i /><i /></div>
+        <div className="login-route" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
       </section>
 
       <section className="login-panel">
@@ -63,7 +81,13 @@ function LoginPage({ onLogin }) {
               <span>Email</span>
               <div className="login-input-wrap">
                 <span aria-hidden="true">@</span>
-                <input type="email" value={email} placeholder="name@hnexpress.vn" autoComplete="username" onChange={(event) => setEmail(event.target.value)} />
+                <input
+                  type="email"
+                  value={email}
+                  placeholder="name@hnexpress.vn"
+                  autoComplete="username"
+                  onChange={(event) => setEmail(event.target.value)}
+                />
               </div>
             </label>
 
@@ -71,21 +95,57 @@ function LoginPage({ onLogin }) {
               <span>Mật khẩu</span>
               <div className="login-input-wrap">
                 <span aria-hidden="true">●</span>
-                <input type={showPassword ? 'text' : 'password'} value={password} placeholder="Nhập mật khẩu" autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} />
-                <button type="button" onClick={() => setShowPassword((current) => !current)}>{showPassword ? 'Ẩn' : 'Hiện'}</button>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  placeholder="Nhập mật khẩu"
+                  autoComplete="current-password"
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                >
+                  {showPassword ? 'Ẩn' : 'Hiện'}
+                </button>
               </div>
             </label>
 
             <div className="login-options">
-              <label><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Ghi nhớ đăng nhập</label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />{' '}
+                Ghi nhớ đăng nhập
+              </label>
               <button type="button">Quên mật khẩu?</button>
             </div>
 
-            {error && <p className="login-error" role="alert">{error}</p>}
+            {error && (
+              <p className="login-error" role="alert">
+                {error}
+              </p>
+            )}
             <button className="login-submit" type="submit" disabled={loading}>
-              {loading ? <><span className="login-spinner" /> Đang đăng nhập...</> : 'Đăng nhập'}
+              {loading ? (
+                <>
+                  <span className="login-spinner" /> Đang đăng nhập...
+                </>
+              ) : (
+                'Đăng nhập'
+              )}
             </button>
           </form>
+
+          <div className="register-switch">
+            <span>Chưa có tài khoản?</span>
+
+            <button type="button" onClick={onGoToRegister}>
+              Đăng ký ngay
+            </button>
+          </div>
 
           <div className="login-demo">
             <strong>Tài khoản dùng thử</strong>

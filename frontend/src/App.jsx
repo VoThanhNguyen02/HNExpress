@@ -11,15 +11,30 @@ import ReportsPage from './pages/ReportsPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
 import { getStoredSession, logout } from './services/authService.js'
+import RegisterPage from './pages/RegisterPage.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [session, setSession] = useState(() => getStoredSession())
+  const [authPage, setAuthPage] = useState('login')
 
   function handleLogout() {
     logout()
     setSession(null)
     setCurrentPage('dashboard')
+  }
+
+  function renderAuthPage() {
+    if (authPage === 'register') {
+      return <RegisterPage onBackToLogin={() => setAuthPage('login')} />
+    }
+
+    return (
+      <LoginPage
+        onLogin={setSession}
+        onGoToRegister={() => setAuthPage('register')}
+      />
+    )
   }
 
   function renderPage() {
@@ -33,11 +48,21 @@ function App() {
     return <DashboardPage />
   }
 
-  return <ProtectedRoute isAuthenticated={Boolean(session)} fallback={<LoginPage onLogin={setSession} />}>
-    <AdminLayout currentPage={currentPage} onPageChange={setCurrentPage} user={session?.user} onLogout={handleLogout}>
-      {renderPage()}
-    </AdminLayout>
-  </ProtectedRoute>
+  return (
+    <ProtectedRoute
+      isAuthenticated={Boolean(session)}
+      fallback={renderAuthPage()}
+    >
+      <AdminLayout
+        currentPage={currentPage}
+        onPageChange={setCurrentPage}
+        user={session?.user}
+        onLogout={handleLogout}
+      >
+        {renderPage()}
+      </AdminLayout>
+    </ProtectedRoute>
+  )
 }
 
 export default App
