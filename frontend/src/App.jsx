@@ -12,6 +12,7 @@ import LoginPage from './pages/LoginPage.jsx'
 import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
 import { getStoredSession, logout } from './services/authService.js'
 import RegisterPage from './pages/RegisterPage.jsx'
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
@@ -29,10 +30,15 @@ function App() {
       return <RegisterPage onBackToLogin={() => setAuthPage('login')} />
     }
 
+    if (authPage === 'forgot-password') {
+      return <ForgotPasswordPage onBackToLogin={() => setAuthPage('login')} />
+    }
+
     return (
       <LoginPage
         onLogin={setSession}
         onGoToRegister={() => setAuthPage('register')}
+        onForgotPassword={() => setAuthPage('forgot-password')}
       />
     )
   }

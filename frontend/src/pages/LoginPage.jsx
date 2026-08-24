@@ -2,8 +2,8 @@ import { useState } from 'react'
 import hnExpressLogo from '../assets/hn-express-logo.png'
 import { login } from '../services/authService.js'
 
-function LoginPage({ onLogin, onGoToRegister }) {
-  const [email, setEmail] = useState('admin@hnexpress.vn')
+function LoginPage({ onLogin, onGoToRegister, onForgotPassword }) {
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
@@ -120,7 +120,9 @@ function LoginPage({ onLogin, onGoToRegister }) {
                 />{' '}
                 Ghi nhớ đăng nhập
               </label>
-              <button type="button">Quên mật khẩu?</button>
+              <button type="button" onClick={onForgotPassword}>
+                Quên mật khẩu?
+              </button>
             </div>
 
             {error && (
