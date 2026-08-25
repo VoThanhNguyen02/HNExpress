@@ -1,5 +1,6 @@
 import StatCard from '../components/StatCard.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
+import PrimaryButton from '../components/ui/Button/PrimaryButton.jsx';
 import { chartData, recentShipments, stats, statusDistribution, topShippers } from '../data/dashboardMockData.js'
 
 function OrdersChart() {
@@ -32,7 +33,7 @@ export default function DashboardPage() {
     <>
       <section className="welcome-row">
         <div><h2>Chào buổi chiều, Nguyễn Văn A 👋</h2><p>Đây là tình hình vận hành của HN Express hôm nay.</p></div>
-        <button className="primary-button">+ Tạo đơn hàng</button>
+        <PrimaryButton>+ Tạo đơn hàng</PrimaryButton>
       </section>
 
       <section className="stats-grid">{stats.map(item => <StatCard key={item.label} item={item} />)}</section>

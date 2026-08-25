@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import StatusBadge from '../components/StatusBadge.jsx'
+import PrimaryButton from '../components/ui/Button/PrimaryButton.jsx';
 
 const orderTabs = [
   { id: 'all', label: 'Tất cả', count: 12530 },
@@ -38,7 +39,13 @@ function OrdersPage() {
 
   return (
     <section className="orders-page">
-      <div className="page-heading"><div><h2>Quản lý đơn hàng</h2><p>Theo dõi và quản lý toàn bộ đơn vận chuyển</p></div><button className="primary-button">+ Tạo đơn hàng</button></div>
+      <div className="page-heading">
+        <div>
+          <h2>Quản lý đơn hàng</h2>
+          <p>Theo dõi và quản lý toàn bộ đơn vận chuyển</p>
+        </div>
+        <PrimaryButton>+ Tạo đơn hàng</PrimaryButton>
+      </div>
       <div className="order-tabs">{orderTabs.map((tab) => <button key={tab.id} className={`order-tab ${activeTab === tab.id ? 'order-tab--active' : ''}`} onClick={() => setActiveTab(tab.id)}><span>{tab.label}</span><strong>{tab.count.toLocaleString('vi-VN')}</strong></button>)}</div>
       <article className="orders-panel">
         <div className="order-filters">

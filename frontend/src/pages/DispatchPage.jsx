@@ -38,7 +38,7 @@ function DispatchPage() {
     <section className="dispatch-page">
       <div className="page-heading">
         <div><h2>Điều phối đơn hàng</h2><p>Phân công đơn theo kho, tuyến đường và tải của shipper</p></div>
-        <button className="primary-button">+ Tạo chuyến giao</button>
+        <PrimaryButton>+ Tạo chuyến giao</PrimaryButton>
       </div>
 
       <div className="dispatch-stats">
