@@ -1,5 +1,5 @@
-import ManagementPage from '../components/Common/ManagementPage.jsx'
 import SimpleBadge from '../components/Common/SimpleBadge.jsx'
+import ManagementPage from '../shared/layouts/featurePage/ManagementPage.jsx';
 
 const rows = [
   { id: 'HUB-HCM-01', name: 'Kho trung tâm HCM', city: 'TP. HCM', manager: 'Trần Minh Khoa', inventory: 638, inbound: 452, outbound: 388, status: 'active' },

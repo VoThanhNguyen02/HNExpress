@@ -1,5 +1,5 @@
-import ManagementPage from '../components/Common/ManagementPage.jsx'
 import SimpleBadge from '../components/Common/SimpleBadge.jsx'
+import ManagementPage from '../shared/layouts/featurePage/ManagementPage.jsx';
 
 const rows = [
   { id: 'CUS001', name: 'Shop ABC', phone: '0909 123 456', email: 'shopabc@gmail.com', orders: 1285, cod: '125.600.000 ₫', status: 'active' },
