@@ -1,42 +1,74 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import AdminLayout from './layouts/AdminLayout.jsx'
+import DashboardPage from './pages/DashboardPage.jsx'
+import DispatchPage from './pages/DispatchPage.jsx'
+import OrdersPage from './pages/OrdersPage.jsx'
+import ShippersPage from './pages/ShippersPage.jsx'
+import WarehousesPage from './pages/WarehousesPage.jsx'
+import CustomersPage from './pages/CustomersPage.jsx'
+import CodPage from './pages/CodPage.jsx'
+import ReportsPage from './pages/ReportsPage.jsx'
+import LoginPage from './pages/LoginPage.jsx'
+import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
+import { getStoredSession, logout } from './services/authService.js'
+import RegisterPage from './pages/RegisterPage.jsx'
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
 
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+function App() {
+  const [currentPage, setCurrentPage] = useState('dashboard')
+  const [session, setSession] = useState(() => getStoredSession())
+  const [authPage, setAuthPage] = useState('login')
 
-export default function App() {
-  const [shipments, setShipments] = useState([])
-  const [message, setMessage] = useState('Đang kết nối...')
-
-  async function loadShipments() {
-    try {
-      const response = await fetch(`${apiUrl}/api/shipments`)
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      setShipments(await response.json())
-      setMessage('Hệ thống đã kết nối')
-    } catch (error) {
-      setMessage(`Chưa kết nối được backend: ${error.message}`)
-    }
+  function handleLogout() {
+    logout()
+    setSession(null)
+    setCurrentPage('dashboard')
   }
 
-  useEffect(() => { loadShipments() }, [])
+  function renderAuthPage() {
+    if (authPage === 'register') {
+      return <RegisterPage onBackToLogin={() => setAuthPage('login')} />
+    }
+
+    if (authPage === 'forgot-password') {
+      return <ForgotPasswordPage onBackToLogin={() => setAuthPage('login')} />
+    }
+
+    return (
+      <LoginPage
+        onLogin={setSession}
+        onGoToRegister={() => setAuthPage('register')}
+        onForgotPassword={() => setAuthPage('forgot-password')}
+      />
+    )
+  }
+
+  function renderPage() {
+    if (currentPage === 'orders') return <OrdersPage />
+    if (currentPage === 'dispatch') return <DispatchPage />
+    if (currentPage === 'shippers') return <ShippersPage />
+    if (currentPage === 'warehouses') return <WarehousesPage />
+    if (currentPage === 'customers') return <CustomersPage />
+    if (currentPage === 'cod') return <CodPage />
+    if (currentPage === 'reports') return <ReportsPage />
+    return <DashboardPage />
+  }
 
   return (
-    <main>
-      <section className="hero">
-        <p className="eyebrow">GIAO HÀNG NHANH & AN TOÀN</p>
-        <h1>HNExpress</h1>
-        <p>Khung dự án React + ASP.NET Core + MySQL đã sẵn sàng.</p>
-        <span className="status">{message}</span>
-      </section>
-      <section className="card">
-        <div className="title-row">
-          <h2>Đơn vận chuyển</h2>
-          <button onClick={loadShipments}>Làm mới</button>
-        </div>
-        {shipments.length === 0
-          ? <p className="empty">Chưa có đơn nào. API đang sẵn sàng nhận dữ liệu.</p>
-          : <ul>{shipments.map(item => <li key={item.id}><strong>{item.trackingNumber}</strong> — {item.status}</li>)}</ul>}
-      </section>
-    </main>
+    <ProtectedRoute
+      isAuthenticated={Boolean(session)}
+      fallback={renderAuthPage()}
+    >
+      <AdminLayout
+        currentPage={currentPage}
+        onPageChange={setCurrentPage}
+        user={session?.user}
+        onLogout={handleLogout}
+      >
+        {renderPage()}
+      </AdminLayout>
+    </ProtectedRoute>
   )
 }
 
+export default App
