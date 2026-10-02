@@ -2394,3 +2394,74 @@ button {
   font-size: 11px;
   font-weight: 700;
 }
+.shipment-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.shipment-modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 28px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2);
+}
+
+.shipment-modal h3 {
+  margin: 0 0 24px;
+  color: #17264d;
+  font-size: 22px;
+}
+
+.shipment-modal .filter-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.shipment-modal .filter-field span {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shipment-modal .filter-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #dbe2ef;
+  border-radius: 10px;
+  font: inherit;
+}
+
+.shipment-modal .filter-field input:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.shipment-modal [role='alert'] {
+  color: #b91c1c;
+  font-size: 14px;
+}
+
+.shipment-modal > button {
+  margin-top: 8px;
+  margin-right: 10px;
+}
+
+.shipment-modal button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
