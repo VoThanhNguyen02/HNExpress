@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import AdminLayout from './layouts/AdminLayout.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 import DispatchPage from './pages/DispatchPage.jsx'
@@ -13,11 +13,18 @@ import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
 import { getStoredSession, logout } from './services/authService.js'
 import RegisterPage from './pages/RegisterPage.jsx'
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
+import CreateOrderPage from './pages/CreateOrderPage.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [session, setSession] = useState(() => getStoredSession())
   const [authPage, setAuthPage] = useState('login')
+  useEffect(() => {
+    const clearSession = () => setSession(null)
+    window.addEventListener('hnexpress:unauthorized', clearSession)
+    return () =>
+      window.removeEventListener('hnexpress:unauthorized', clearSession)
+  }, [])
 
   function handleLogout() {
     logout()
@@ -44,7 +51,12 @@ function App() {
   }
 
   function renderPage() {
-    if (currentPage === 'orders') return <OrdersPage />
+    if (currentPage === 'create-order') {
+      return <CreateOrderPage onCancel={() => setCurrentPage('orders')} />
+    }
+    if (currentPage === 'orders') {
+      return <OrdersPage onCreateOrder={() => setCurrentPage('create-order')} />
+    }
     if (currentPage === 'dispatch') return <DispatchPage />
     if (currentPage === 'shippers') return <ShippersPage />
     if (currentPage === 'warehouses') return <WarehousesPage />

@@ -1,7 +1,7 @@
 const LOCAL_SESSION_KEY = 'hnexpress_auth_session'
 const TEMP_SESSION_KEY = 'hnexpress_auth_session_temp'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+const API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8080'
 
 export function getStoredSession() {
   const rawSession =
@@ -10,7 +10,13 @@ export function getStoredSession() {
   if (!rawSession) return null
 
   try {
-    return JSON.parse(rawSession)
+    const session = JSON.parse(rawSession)
+    const payload = JSON.parse(atob(session.accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    if (!payload.exp || payload.exp * 1000 <= Date.now()) {
+      logout()
+      return null
+    }
+    return session
   } catch {
     localStorage.removeItem(LOCAL_SESSION_KEY)
     sessionStorage.removeItem(TEMP_SESSION_KEY)
@@ -95,6 +101,101 @@ export async function register({
       data.message || validationMessage || 'Không thể đăng ký tài khoản.',
     )
   }
+  return data
+}
+
+export async function forgotPassword(email) {
+  const response = await fetch(`${API_URL}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: email.trim(),
+    }),
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    const validationMessage = data.errors
+      ? Object.values(data.errors).flat().join(' ')
+      : null
+
+    throw new Error(
+      data.message ||
+        validationMessage ||
+        'Không thể gửi yêu cầu đặt lại mật khẩu.',
+    )
+  }
+
+  return data
+}
+
+export async function verifyForgotPasswordCode({ email, code }) {
+  return verifyResetCode({ email, code })
+}
+
+export async function verifyResetCode({ email, code }) {
+  const response = await fetch(`${API_URL}/api/auth/verify-reset-code`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: email.trim(),
+      code: code.trim(),
+    }),
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    const validationMessage = data.errors
+      ? Object.values(data.errors).flat().join(' ')
+      : null
+
+    throw new Error(
+      data.message ||
+        validationMessage ||
+        'Mã xác minh không hợp lệ hoặc đã hết hạn.',
+    )
+  }
+
+  return data
+}
+
+export async function resetPassword({
+  email,
+  code,
+  newPassword,
+  confirmPassword,
+}) {
+  const response = await fetch(`${API_URL}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: email.trim(),
+      code: code.trim(),
+      newPassword,
+      confirmPassword,
+    }),
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    const validationMessage = data.errors
+      ? Object.values(data.errors).flat().join(' ')
+      : null
+
+    throw new Error(
+      data.message || validationMessage || 'Không thể đặt lại mật khẩu.',
+    )
+  }
+
   return data
 }
 

@@ -5,6 +5,18 @@
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
+-- Current shipment API storage. Keep this table while the richer orders model is developed.
+CREATE TABLE IF NOT EXISTS Shipments (
+    Id INT NOT NULL AUTO_INCREMENT,
+    TrackingNumber LONGTEXT NOT NULL,
+    SenderName LONGTEXT NOT NULL,
+    SenderPhone VARCHAR(20) NOT NULL DEFAULT '',
+    ReceiverName LONGTEXT NOT NULL,
+    Status LONGTEXT NOT NULL,
+    CreatedAtUtc DATETIME(6) NOT NULL,
+    PRIMARY KEY (Id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE IF NOT EXISTS roles (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     code VARCHAR(40) NOT NULL,
@@ -31,6 +43,35 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY uq_users_phone (phone),
     KEY ix_users_is_active (is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS password_reset_codes (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    code_hash VARCHAR(500) NOT NULL,
+    expires_at_utc DATETIME(6) NOT NULL,
+    verified_at_utc DATETIME(6) NULL,
+    used_at_utc DATETIME(6) NULL,
+    failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+
+    PRIMARY KEY (id),
+
+    KEY ix_password_reset_codes_user_created (
+        user_id,
+        created_at_utc
+    ),
+
+    KEY ix_password_reset_codes_expiry (
+        expires_at_utc
+    ),
+
+    CONSTRAINT fk_password_reset_codes_user
+        FOREIGN KEY (user_id)
+        REFERENCES users (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id BIGINT UNSIGNED NOT NULL,

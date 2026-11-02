@@ -9,15 +9,22 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Net;
+using System.Net.Mail;
 
 namespace HNExpress.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("auth")]
 public class AuthController(
     AppDbContext db,
     IPasswordHasher<User> passwordHasher,
-    IConfiguration configuration
+    IConfiguration configuration,
+    ILogger<AuthController> logger,
+    IWebHostEnvironment environment
 ) : ControllerBase
 {
     [Authorize]
@@ -28,10 +35,309 @@ public class AuthController(
         {
             id = User.FindFirstValue(ClaimTypes.NameIdentifier),
             fullName = User.FindFirstValue(ClaimTypes.Name),
-            email = User.FindFirstValue(JwtRegisteredClaimNames.Email),
+            email = User.FindFirstValue(ClaimTypes.Email),
             roles = User.FindAll(ClaimTypes.Role)
                 .Select(claim => claim.Value)
                 .ToList()
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+    ForgotPasswordRequest request
+)
+    {
+        var smtpHost = configuration["Smtp:Host"];
+        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+            return StatusCode(503, new { message = "Password recovery email is not configured." });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var normalizedEmail = request.Email
+            .Trim()
+            .ToLowerInvariant();
+
+        const string responseMessage =
+            "If an account exists for this email, " +
+            "a verification code has been sent.";
+
+        var user = await db.Users.SingleOrDefaultAsync(
+            user =>
+                user.Email == normalizedEmail &&
+                user.IsActive
+        );
+
+        if (user is null)
+        {
+            return Ok(new
+            {
+                message = responseMessage,
+                deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+                expiresInMinutes = 10
+            });
+        }
+
+        var now = DateTime.UtcNow;
+
+        var previousCodes = await db.PasswordResetCodes
+            .Where(resetCode =>
+                resetCode.UserId == user.Id &&
+                resetCode.UsedAtUtc == null &&
+                resetCode.ExpiresAtUtc > now
+            )
+            .ToListAsync();
+
+        foreach (var previousCode in previousCodes)
+        {
+            previousCode.ExpiresAtUtc = now;
+        }
+
+        var code = RandomNumberGenerator
+            .GetInt32(100000, 1000000)
+            .ToString();
+
+        var resetCode = new PasswordResetCode
+        {
+            UserId = user.Id,
+            CodeHash = passwordHasher.HashPassword(
+                user,
+                code
+            ),
+            ExpiresAtUtc = now.AddMinutes(10),
+            VerifiedAtUtc = null,
+            UsedAtUtc = null,
+            FailedAttempts = 0,
+            CreatedAtUtc = now
+        };
+
+        db.PasswordResetCodes.Add(resetCode);
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        if (!string.IsNullOrWhiteSpace(smtpHost))
+        {
+            using var smtp = new SmtpClient(smtpHost, configuration.GetValue("Smtp:Port", 587))
+            {
+                EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
+                Credentials = new NetworkCredential(configuration["Smtp:Username"], configuration["Smtp:Password"])
+            };
+            using var mail = new MailMessage(
+                configuration["Smtp:From"] ?? throw new InvalidOperationException("Smtp:From is required."),
+                user.Email, "HN Express - Password reset", $"Your verification code is {code}. It expires in 10 minutes.");
+            mail.From = new MailAddress(
+configuration["Smtp:From"]!,
+"HN Express"
+);
+            await smtp.SendMailAsync(mail);
+        }
+        else if (environment.IsDevelopment())
+        {
+            logger.LogInformation(
+                "Password reset code for {Email}: {Code}",
+                user.Email,
+                code
+            );
+        }
+
+        return Ok(new
+        {
+            message = responseMessage,
+            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            expiresInMinutes = 10
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("verify-reset-code")]
+    public async Task<IActionResult> VerifyResetCode(
+    VerifyResetCodeRequest request
+)
+
+
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var normalizedEmail = request.Email
+            .Trim()
+            .ToLowerInvariant();
+
+        var user = await db.Users.SingleOrDefaultAsync(
+            user =>
+                user.Email == normalizedEmail &&
+                user.IsActive
+        );
+
+        if (user is null)
+        {
+            return BadRequest(new
+            {
+                message =
+                    "Verification code is invalid or expired."
+            });
+        }
+
+        var now = DateTime.UtcNow;
+
+        var resetCode = await db.PasswordResetCodes
+            .Where(item =>
+                item.UserId == user.Id &&
+                item.UsedAtUtc == null &&
+                item.ExpiresAtUtc > now &&
+                item.FailedAttempts < 5
+            )
+            .OrderByDescending(item => item.CreatedAtUtc)
+            .FirstOrDefaultAsync();
+
+        if (resetCode is null)
+        {
+            return BadRequest(new
+            {
+                message =
+                    "Verification code is invalid or expired."
+            });
+        }
+
+        var verificationResult =
+            passwordHasher.VerifyHashedPassword(
+                user,
+                resetCode.CodeHash,
+                request.Code
+            );
+
+        if (verificationResult ==
+            PasswordVerificationResult.Failed)
+        {
+            resetCode.FailedAttempts++;
+
+            if (resetCode.FailedAttempts >= 5)
+            {
+                resetCode.ExpiresAtUtc = now;
+            }
+
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return BadRequest(new
+            {
+                message =
+                    "Verification code is invalid or expired."
+            });
+        }
+
+        resetCode.VerifiedAtUtc = now;
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return Ok(new
+        {
+            message = "Verification code is valid."
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request
+    )
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var normalizedEmail = request.Email
+            .Trim()
+            .ToLowerInvariant();
+
+        var user = await db.Users.SingleOrDefaultAsync(
+            user =>
+                user.Email == normalizedEmail &&
+                user.IsActive
+        );
+
+        if (user is null)
+        {
+            return BadRequest(new
+            {
+                message =
+                    "Reset request is invalid or expired."
+            });
+        }
+
+        var now = DateTime.UtcNow;
+
+        var resetCode = await db.PasswordResetCodes
+            .Where(item =>
+                item.UserId == user.Id &&
+                item.VerifiedAtUtc != null &&
+                item.UsedAtUtc == null &&
+                item.ExpiresAtUtc > now &&
+                item.FailedAttempts < 5
+            )
+            .OrderByDescending(item => item.CreatedAtUtc)
+            .FirstOrDefaultAsync();
+
+        if (resetCode is null)
+        {
+            return BadRequest(new
+            {
+                message =
+                    "Reset request is invalid or expired."
+            });
+        }
+
+        var verificationResult =
+            passwordHasher.VerifyHashedPassword(
+                user,
+                resetCode.CodeHash,
+                request.Code
+            );
+
+        if (verificationResult ==
+            PasswordVerificationResult.Failed)
+        {
+            resetCode.FailedAttempts++;
+
+            if (resetCode.FailedAttempts >= 5)
+            {
+                resetCode.ExpiresAtUtc = now;
+            }
+
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return BadRequest(new
+            {
+                message =
+                    "Reset request is invalid or expired."
+            });
+        }
+
+        user.PasswordHash = passwordHasher.HashPassword(
+            user,
+            request.NewPassword
+        );
+
+        user.UpdatedAtUtc = now;
+        resetCode.UsedAtUtc = now;
+
+        var otherActiveCodes = await db.PasswordResetCodes
+            .Where(item =>
+                item.UserId == user.Id &&
+                item.Id != resetCode.Id &&
+                item.UsedAtUtc == null &&
+                item.ExpiresAtUtc > now
+            )
+            .ToListAsync();
+
+        foreach (var otherCode in otherActiveCodes)
+        {
+            otherCode.ExpiresAtUtc = now;
+        }
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return Ok(new
+        {
+            message = "Password has been reset successfully."
         });
     }
 
@@ -71,7 +377,7 @@ public class AuthController(
         }
 
         var roles = await db.UserRoles
-        .Where(userRole => userRole.UserId == user.Id)
+        .Where(userRole => userRole.UserId == user.Id && userRole.Role.IsActive)
         .Select(userRole => userRole.Role.Code)
         .ToListAsync();
 
@@ -85,7 +391,7 @@ public class AuthController(
         {
             message = "Login successful.",
             accessToken,
-            tokentype = "Bearer",
+            tokenType = "Bearer",
             expiresInMinutes = configuration.GetValue<int>(
                 "Jwt:ExpiresInMinutes"
                 ),

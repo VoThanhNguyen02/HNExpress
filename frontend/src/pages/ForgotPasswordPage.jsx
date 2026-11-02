@@ -1,5 +1,10 @@
 import { useState } from 'react'
 import hnExpressLogo from '../assets/hn-express-logo.png'
+import {
+  forgotPassword,
+  verifyResetCode,
+  resetPassword,
+} from '../services/authService.js'
 
 function ForgotPasswordPage({ onBackToLogin }) {
   const [step, setStep] = useState('request')
@@ -10,8 +15,9 @@ function ForgotPasswordPage({ onBackToLogin }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
+  const [deliveryMode, setDeliveryMode] = useState('email')
 
-  function handleRequestSubmit(event) {
+  async function handleRequestSubmit(event) {
     event.preventDefault()
 
     setError('')
@@ -22,9 +28,21 @@ function ForgotPasswordPage({ onBackToLogin }) {
       return
     }
 
-    setStep('verify')
+    try {
+      setLoading(true)
+
+      const result = await forgotPassword(email)
+
+      setMessage(result.message)
+      setDeliveryMode(result.deliveryMode)
+      setStep('verify')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setLoading(false)
+    }
   }
-  function handleVerifySubmit(event) {
+  async function handleVerifySubmit(event) {
     event.preventDefault()
 
     setError('')
@@ -34,10 +52,25 @@ function ForgotPasswordPage({ onBackToLogin }) {
       setError('Mã xác minh phải gồm 6 chữ số.')
       return
     }
-    setStep('reset')
+
+    try {
+      setLoading(true)
+
+      const result = await verifyResetCode({
+        email,
+        code,
+      })
+
+      setMessage(result.message)
+      setStep('reset')
+    } catch (verifyError) {
+      setError(verifyError.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  function handleResetSubmit(event) {
+  async function handleResetSubmit(event) {
     event.preventDefault()
 
     setError('')
@@ -53,7 +86,28 @@ function ForgotPasswordPage({ onBackToLogin }) {
       return
     }
 
-    setMessage('Mật khẩu mới hợp lệ.')
+    try {
+      setLoading(true)
+      await resetPassword({
+        email,
+        code,
+        newPassword: password,
+        confirmPassword,
+      })
+      setPassword('')
+      setConfirmPassword('')
+      setStep('done')
+      setMessage(
+        'Đổi mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.',
+      )
+      setTimeout(() => {
+        onBackToLogin()
+      }, 1500)
+    } catch (resetError) {
+      setError(resetError.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -88,7 +142,7 @@ function ForgotPasswordPage({ onBackToLogin }) {
           </div>
 
           {step === 'request' ? (
-            <form className="login-form" onClick={handleRequestSubmit}>
+            <form className="login-form" onSubmit={handleRequestSubmit}>
               <label className="login-field">
                 <span>Email</span>
 
@@ -115,7 +169,11 @@ function ForgotPasswordPage({ onBackToLogin }) {
             <form className="login-form" onSubmit={handleVerifySubmit}>
               <div className="forgot-verification">
                 <h3>Nhập mã xác minh</h3>
-                <p>Mã đã được gửi đến: {email}</p>
+                <p>
+                  {deliveryMode === 'development-log'
+                    ? 'Môi trường phát triển: xem mã xác minh trong log backend.'
+                    : `Nếu tài khoản tồn tại, mã xác minh sẽ được gửi đến: ${email}`}
+                </p>
               </div>
 
               <label className="login-field">
@@ -147,11 +205,26 @@ function ForgotPasswordPage({ onBackToLogin }) {
               <button
                 className="forgot-back-button"
                 type="button"
+                disabled={loading}
                 onClick={() => setStep('request')}
               >
                 Thay đổi email
               </button>
             </form>
+          ) : step === 'done' ? (
+            <div className="login-form">
+              <p className="register-success" role="status">
+                Đổi mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới.
+              </p>
+
+              <button
+                className="login-submit"
+                type="button"
+                onClick={onBackToLogin}
+              >
+                Đăng nhập ngay
+              </button>
+            </div>
           ) : (
             <form className="login-form" onSubmit={handleResetSubmit}>
               <div className="forgot-verification">

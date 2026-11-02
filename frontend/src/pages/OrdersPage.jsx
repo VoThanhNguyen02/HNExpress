@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
+import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
 
 const orderTabs = [
@@ -13,10 +14,13 @@ const orderTabs = [
   { id: 'Returned', label: 'Hoàn hàng', count: 490 },
 ]
 
-function OrdersPage() {
+function OrdersPage({ onCreateOrder }) {
   const [orders, setOrders] = useState([])
+  const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [senderName, setSenderName] = useState('')
+  const [senderPhone, setSenderPhone] = useState('')
   const [receiverName, setReceiverName] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState('')
@@ -24,15 +28,14 @@ function OrdersPage() {
   useEffect(() => {
     async function loadOrders() {
       try {
-        const response = await fetch(
-          'http://localhost:5201/api/shipments?pageSize=100',
-        )
-
-        if (!response.ok) {
-          throw new Error('Không tải được vận đơn')
+        const shipments = []
+        for (let page = 1; ; page++) {
+          const batch = await apiRequest(
+            `/api/shipments?page=${page}&pageSize=100`,
+          )
+          shipments.push(...batch)
+          if (batch.length < 100) break
         }
-
-        const shipments = await response.json()
 
         setOrders(
           shipments.map((item) => ({
@@ -52,8 +55,9 @@ function OrdersPage() {
           })),
         )
       } catch (error) {
-        console.error(error)
-        alert('Chưa tải được vận đơn. Kiểm tra API cổng 5201.')
+        setLoadError(error.message)
+      } finally {
+        setLoading(false)
       }
     }
 
@@ -91,20 +95,15 @@ function OrdersPage() {
     setCreateError('')
 
     try {
-      const response = await fetch('http://localhost:5201/api/shipments', {
+      const item = await apiRequest('/api/shipments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           senderName: senderName.trim(),
+          senderPhone: senderPhone.trim(),
           receiverName: receiverName.trim(),
         }),
       })
-
-      if (!response.ok) {
-        throw new Error('Không lưu được vận đơn. Cậu thử lại nhé.')
-      }
-
-      const item = await response.json()
 
       setOrders((current) => [
         {
@@ -127,6 +126,7 @@ function OrdersPage() {
 
       setSenderName('')
       setReceiverName('')
+      setSenderPhone('')
       setShowCreateForm(false)
       setKeyword('')
       setSearchKeyword('')
@@ -152,10 +152,8 @@ function OrdersPage() {
         </div>
         <button
           className="primary-button"
-          onClick={() => {
-            setCreateError('')
-            setShowCreateForm(true)
-          }}
+          type="button"
+          onClick={onCreateOrder}
         >
           + Tạo đơn hàng
         </button>
@@ -176,6 +174,19 @@ function OrdersPage() {
                 disabled={isCreating}
               />
             </label>
+
+            <label className="filter-field">
+              <span>Số điện thoại người gửi</span>
+              <input
+                type="tel"
+                value={senderPhone}
+                onChange={(event) => setSenderPhone(event.target.value)}
+                placeholder="Ví dụ: 0901234567"
+                maxLength={10}
+                disabled={isCreating}
+              />
+            </label>
+
             <label className="filter-field">
               <span>Người nhận</span>
               <input
@@ -205,6 +216,8 @@ function OrdersPage() {
         </div>
       )}
 
+      {loading && <p role="status">Đang tải vận đơn...</p>}
+      {loadError && <p role="alert">{loadError}</p>}
       <div className="order-tabs">
         {orderTabs.map((tab) => (
           <button
@@ -318,7 +331,7 @@ function OrdersPage() {
               ))}
             </tbody>
           </table>
-          {filteredOrders.length === 0 && (
+          {!loading && !loadError && filteredOrders.length === 0 && (
             <div className="empty-orders">
               <div className="empty-box">⌑</div>
               <h3>Tạm thời chưa có dữ liệu</h3>

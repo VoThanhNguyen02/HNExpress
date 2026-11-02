@@ -12,6 +12,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Role> Roles => Set<Role>();
 
     public DbSet<UserRole> UserRoles => Set<UserRole>();
+
+    public DbSet<PasswordResetCode> PasswordResetCodes =>
+    Set<PasswordResetCode>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -54,6 +57,59 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .IsUnique();
 
         });
+
+        modelBuilder.Entity<PasswordResetCode>(entity =>
+{
+    entity.ToTable("password_reset_codes");
+
+    entity.HasKey(resetCode => resetCode.Id);
+
+    entity.Property(resetCode => resetCode.Id)
+        .HasColumnName("id");
+
+    entity.Property(resetCode => resetCode.UserId)
+        .HasColumnName("user_id");
+
+    entity.Property(resetCode => resetCode.CodeHash)
+        .HasColumnName("code_hash")
+        .HasMaxLength(500)
+        .IsRequired();
+
+    entity.Property(resetCode => resetCode.ExpiresAtUtc)
+        .HasColumnName("expires_at_utc");
+
+    entity.Property(resetCode => resetCode.VerifiedAtUtc)
+        .HasColumnName("verified_at_utc");
+
+    entity.Property(resetCode => resetCode.UsedAtUtc)
+        .HasColumnName("used_at_utc");
+
+    entity.Property(resetCode => resetCode.FailedAttempts)
+        .HasColumnName("failed_attempts")
+        .HasColumnType("tinyint unsigned");
+
+    entity.Property(resetCode => resetCode.CreatedAtUtc)
+        .HasColumnName("created_at_utc");
+
+    entity.HasIndex(resetCode => new
+    {
+        resetCode.UserId,
+        resetCode.CreatedAtUtc
+    })
+        .HasDatabaseName(
+            "ix_password_reset_codes_user_created"
+        );
+
+    entity.HasIndex(resetCode => resetCode.ExpiresAtUtc)
+        .HasDatabaseName(
+            "ix_password_reset_codes_expiry"
+        );
+
+    entity.HasOne(resetCode => resetCode.User)
+        .WithMany()
+        .HasForeignKey(resetCode => resetCode.UserId)
+        .OnDelete(DeleteBehavior.Cascade);
+});
         modelBuilder.Entity<Role>(entity =>
         {
             entity.ToTable("roles");
