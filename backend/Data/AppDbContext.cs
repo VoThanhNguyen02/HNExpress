@@ -21,6 +21,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
     public DbSet<OrderStatusHistory> OrderStatusHistories => Set<OrderStatusHistory>();
+
+    public DbSet<ShipperProfile> ShipperProfiles => Set<ShipperProfile>();
+
+    public DbSet<ShipperAssignment> ShipperAssignments => Set<ShipperAssignment>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -275,8 +279,65 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(x => x.ChangedByUser)
+
                 .WithMany()
                 .HasForeignKey(x => x.ChangedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<ShipperProfile>(entity =>
+{
+    entity.ToTable("shipper_profiles");
+    entity.HasKey(x => x.Id);
+
+    entity.Property(x => x.Id).HasColumnName("id");
+    entity.Property(x => x.UserId).HasColumnName("user_id");
+    entity.Property(x => x.ShipperCode).HasColumnName("shipper_code").HasMaxLength(30);
+    entity.Property(x => x.VehicleType).HasColumnName("vehicle_type").HasMaxLength(40);
+    entity.Property(x => x.LicensePlate).HasColumnName("license_plate").HasMaxLength(20);
+    entity.Property(x => x.IdentityNumber).HasColumnName("identity_number").HasMaxLength(30);
+    entity.Property(x => x.WorkingStatus).HasColumnName("working_status").HasMaxLength(30);
+    entity.Property(x => x.CurrentLatitude).HasColumnName("current_latitude").HasColumnType("decimal(10,7)");
+    entity.Property(x => x.CurrentLongitude).HasColumnName("current_longitude").HasColumnType("decimal(10,7)");
+    entity.Property(x => x.LocationUpdatedAtUtc).HasColumnName("location_updated_at_utc");
+    entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+    entity.HasIndex(x => x.UserId).IsUnique();
+    entity.HasIndex(x => x.ShipperCode).IsUnique();
+    entity.HasIndex(x => x.IdentityNumber).IsUnique();
+
+    entity.HasOne(x => x.User)
+        .WithMany()
+        .HasForeignKey(x => x.UserId)
+        .OnDelete(DeleteBehavior.Restrict);
+});
+
+        modelBuilder.Entity<ShipperAssignment>(entity =>
+        {
+            entity.ToTable("shipper_assignments");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ShipperId).HasColumnName("shipper_id");
+            entity.Property(x => x.AssignedByUserId).HasColumnName("assigned_by_user_id");
+            entity.Property(x => x.AssignmentStatus).HasColumnName("assignment_status").HasMaxLength(30);
+            entity.Property(x => x.AssignedAtUtc).HasColumnName("assigned_at_utc");
+            entity.Property(x => x.AcceptedAtUtc).HasColumnName("accepted_at_utc");
+            entity.Property(x => x.CompletedAtUtc).HasColumnName("completed_at_utc");
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Shipper)
+                .WithMany()
+                .HasForeignKey(x => x.ShipperId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.AssignedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

@@ -2485,3 +2485,53 @@ button {
   opacity: 0.6;
   cursor: wait;
 }
+
+.tracking-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.tracking-link:hover {
+  text-decoration: underline;
+}
+.order-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.detail-form {
+  display: grid;
+  gap: 10px;
+}
+.detail-form input,
+.detail-form select {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+.order-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 12px;
+}
+.order-timeline li {
+  border-left: 3px solid #2563eb;
+  padding-left: 12px;
+}
+.timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+@media (max-width: 900px) {
+  .order-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}

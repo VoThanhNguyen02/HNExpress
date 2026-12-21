@@ -14,6 +14,14 @@ namespace HNExpress.Api.Controllers;
 public class OrdersController(AppDbContext db) : ControllerBase
 {
     private static readonly string[] AllowedServices = ["STANDARD", "EXPRESS", "SAME_DAY"];
+    private static readonly string[] AllowedStatuses =
+[
+    "CREATED", "WAITING_PICKUP", "PICKED_UP", "AT_ORIGIN_WAREHOUSE",
+        "IN_TRANSIT", "AT_DESTINATION_WAREHOUSE", "OUT_FOR_DELIVERY",
+        "DELIVERED", "DELIVERY_FAILED", "RETURNING", "RETURNED", "CANCELLED"
+];
+
+    private static readonly string[] TerminalStatuses = ["DELIVERED", "RETURNED", "CANCELLED"];
 
     [HttpGet]
     public async Task<ActionResult> GetAll(
@@ -122,8 +130,37 @@ public class OrdersController(AppDbContext db) : ControllerBase
         if (order is null) return NotFound();
         if (!IsStaff() && order.CustomerUserId != userId.Value) return Forbid();
 
-        return Ok(order);
+        var isStaff = IsStaff();
+        var latestAssignment = await db.ShipperAssignments.AsNoTracking()
+            .Where(a => a.OrderId == id && a.AssignmentStatus != "CANCELLED" && a.AssignmentStatus != "REJECTED")
+            .OrderByDescending(a => a.AssignedAtUtc)
+            .Select(a => new
+            {
+                a.ShipperId,
+                a.Shipper.ShipperCode,
+                a.Shipper.User.FullName,
+                a.Shipper.User.Phone,
+                a.Shipper.VehicleType,
+                a.AssignmentStatus,
+                a.AssignedAtUtc
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var assignedShipper = latestAssignment is null ? null : new
+        {
+            latestAssignment.ShipperId,
+            latestAssignment.ShipperCode,
+            latestAssignment.FullName,
+            Phone = isStaff ? latestAssignment.Phone : MaskPhone(latestAssignment.Phone),
+            latestAssignment.VehicleType,
+            latestAssignment.AssignmentStatus,
+            latestAssignment.AssignedAtUtc
+        };
+
+        return Ok(new { order, assignedShipper });
+
     }
+
 
     [HttpPost]
     public async Task<ActionResult> Create(CreateOrderRequest request, CancellationToken cancellationToken)
@@ -212,7 +249,116 @@ public class OrdersController(AppDbContext db) : ControllerBase
             ItemSummary = request.ItemName.Trim()
         });
     }
+    [HttpPost("{id:long:min(1)}/status")]
+    [Authorize(Roles = "ADMIN,DISPATCHER,WAREHOUSE_STAFF")]
+    public async Task<ActionResult> UpdateStatus(
+        ulong id,
+        UpdateOrderStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized();
 
+        var newStatus = request.NewStatus.Trim().ToUpperInvariant();
+        if (!AllowedStatuses.Contains(newStatus))
+            return BadRequest(new { message = "Trạng thái không hợp lệ." });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
+        if (order is null) return NotFound();
+
+        if (TerminalStatuses.Contains(order.CurrentStatus))
+            return BadRequest(new { message = "Đơn đã kết thúc, không thể đổi trạng thái." });
+
+        if (order.CurrentStatus == newStatus)
+            return BadRequest(new { message = "Đơn hàng đang ở trạng thái này rồi." });
+
+        var now = DateTime.UtcNow;
+        var previousStatus = order.CurrentStatus;
+        order.CurrentStatus = newStatus;
+        order.UpdatedAtUtc = now;
+
+        db.OrderStatusHistories.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            ChangedByUserId = userId.Value,
+            PreviousStatus = previousStatus,
+            NewStatus = newStatus,
+            Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim(),
+            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+            CreatedAtUtc = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new { order.Id, order.CurrentStatus, order.UpdatedAtUtc });
+    }
+
+    [HttpPost("{id:long:min(1)}/assign-shipper")]
+    [Authorize(Roles = "ADMIN,DISPATCHER")]
+    public async Task<ActionResult> AssignShipper(
+        ulong id,
+        AssignShipperRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
+        if (order is null) return NotFound(new { message = "Không tìm thấy đơn hàng." });
+
+        if (TerminalStatuses.Contains(order.CurrentStatus))
+            return BadRequest(new { message = "Đơn đã kết thúc, không thể phân công shipper." });
+
+        var shipper = await db.ShipperProfiles
+            .Include(s => s.User)
+            .SingleOrDefaultAsync(s => s.Id == request.ShipperId, cancellationToken);
+        if (shipper is null) return NotFound(new { message = "Không tìm thấy shipper." });
+
+        var now = DateTime.UtcNow;
+        var activeAssignments = await db.ShipperAssignments
+            .Where(a => a.OrderId == id && (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"))
+            .ToListAsync(cancellationToken);
+
+        foreach (var item in activeAssignments)
+        {
+            item.AssignmentStatus = "CANCELLED";
+            item.CompletedAtUtc = now;
+        }
+
+        db.ShipperAssignments.Add(new ShipperAssignment
+        {
+            OrderId = order.Id,
+            ShipperId = shipper.Id,
+            AssignedByUserId = userId.Value,
+            AssignmentStatus = "ASSIGNED",
+            AssignedAtUtc = now
+        });
+
+        db.OrderStatusHistories.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            ChangedByUserId = userId.Value,
+            PreviousStatus = order.CurrentStatus,
+            NewStatus = order.CurrentStatus,
+            Note = $"Phân công shipper: {shipper.User.FullName} ({shipper.ShipperCode})",
+            CreatedAtUtc = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
+        {
+            shipper.Id,
+            shipper.ShipperCode,
+            shipper.User.FullName,
+            AssignmentStatus = "ASSIGNED",
+            AssignedAtUtc = now
+        });
+    }
     private ulong? GetCurrentUserId()
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -223,4 +369,10 @@ public class OrdersController(AppDbContext db) : ControllerBase
         User.IsInRole("ADMIN") ||
         User.IsInRole("DISPATCHER") ||
         User.IsInRole("WAREHOUSE_STAFF");
+
+    private static string? MaskPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone) || phone.Length < 7) return phone;
+        return $"{phone[..3]}****{phone[^3..]}";
+    }
 }

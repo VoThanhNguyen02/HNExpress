@@ -18,7 +18,7 @@ const orderTabs = [
   { id: 'CANCELLED', label: 'Đã hủy' },
 ]
 
-function OrdersPage({ onCreateOrder }) {
+function OrdersPage({ onCreateOrder, onSelectOrder }) {
   const [orders, setOrders] = useState([])
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -37,6 +37,7 @@ function OrdersPage({ onCreateOrder }) {
 
         setOrders(
           shipments.map((item) => ({
+            id: item.id,
             code: item.trackingNumber,
             receiver: item.receiverName,
             destination: item.receiverAddress || '-',
@@ -201,7 +202,13 @@ function OrdersPage({ onCreateOrder }) {
                     <input type="checkbox" aria-label={`Chọn ${order.code}`} />
                   </td>
                   <td>
-                    <strong className="tracking-code">{order.code}</strong>
+                    <button
+                      type="button"
+                      className="tracking-code tracking-link"
+                      onClick={() => onSelectOrder(order.id)}
+                    >
+                      {order.code}
+                    </button>
                     {order.shopOrderCode && (
                       <div className="shop-order-code">
                         Shop: {order.shopOrderCode}

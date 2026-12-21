@@ -14,11 +14,13 @@ import { getStoredSession, logout } from './services/authService.js'
 import RegisterPage from './pages/RegisterPage.jsx'
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
 import CreateOrderPage from './pages/CreateOrderPage.jsx'
+import OrderDetailPage from './pages/OrderDetailPage.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [session, setSession] = useState(() => getStoredSession())
   const [authPage, setAuthPage] = useState('login')
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
   useEffect(() => {
     const clearSession = () => setSession(null)
     window.addEventListener('hnexpress:unauthorized', clearSession)
@@ -54,8 +56,25 @@ function App() {
     if (currentPage === 'create-order') {
       return <CreateOrderPage onCancel={() => setCurrentPage('orders')} />
     }
+    if (currentPage === 'order-detail' && selectedOrderId) {
+      return (
+        <OrderDetailPage
+          orderId={selectedOrderId}
+          user={session?.user}
+          onBack={() => setCurrentPage('orders')}
+        />
+      )
+    }
     if (currentPage === 'orders') {
-      return <OrdersPage onCreateOrder={() => setCurrentPage('create-order')} />
+      return (
+        <OrdersPage
+          onCreateOrder={() => setCurrentPage('create-order')}
+          onSelectOrder={(id) => {
+            setSelectedOrderId(id)
+            setCurrentPage('order-detail')
+          }}
+        />
+      )
     }
     if (currentPage === 'dispatch') return <DispatchPage />
     if (currentPage === 'shippers') return <ShippersPage />
