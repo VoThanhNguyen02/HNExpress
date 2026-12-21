@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS warehouses (
 CREATE TABLE IF NOT EXISTS orders (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     tracking_number VARCHAR(40) NOT NULL,
+        shop_order_code VARCHAR(60) NULL,
     customer_id BIGINT UNSIGNED NOT NULL,
     origin_warehouse_id INT UNSIGNED NULL,
     destination_warehouse_id INT UNSIGNED NULL,
@@ -158,6 +159,8 @@ CREATE TABLE IF NOT EXISTS orders (
     sender_address VARCHAR(500) NOT NULL,
     receiver_name VARCHAR(120) NOT NULL,
     receiver_phone VARCHAR(20) NOT NULL,
+        receiver_province_code VARCHAR(20) NOT NULL DEFAULT '',
+    receiver_ward_code VARCHAR(20) NOT NULL DEFAULT '',
     receiver_address VARCHAR(500) NOT NULL,
     service_type VARCHAR(40) NOT NULL DEFAULT 'STANDARD',
     current_status VARCHAR(40) NOT NULL DEFAULT 'CREATED',

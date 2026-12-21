@@ -15,6 +15,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<PasswordResetCode> PasswordResetCodes =>
     Set<PasswordResetCode>();
+    public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<OrderStatusHistory> OrderStatusHistories => Set<OrderStatusHistory>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -170,6 +176,107 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(userRole => userRole.AssignedByUser)
                 .WithMany()
                 .HasForeignKey(userRole => userRole.AssignedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<CustomerProfile>(entity =>
+{
+    entity.ToTable("customer_profiles");
+    entity.HasKey(x => x.Id);
+
+    entity.Property(x => x.Id).HasColumnName("id");
+    entity.Property(x => x.UserId).HasColumnName("user_id");
+    entity.Property(x => x.CustomerCode).HasColumnName("customer_code").HasMaxLength(30);
+    entity.Property(x => x.CompanyName).HasColumnName("company_name").HasMaxLength(180);
+    entity.Property(x => x.TaxCode).HasColumnName("tax_code").HasMaxLength(30);
+    entity.Property(x => x.DefaultAddress).HasColumnName("default_address").HasMaxLength(500);
+    entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+    entity.HasIndex(x => x.UserId).IsUnique();
+    entity.HasIndex(x => x.CustomerCode).IsUnique();
+
+    entity.HasOne(x => x.User)
+        .WithMany()
+        .HasForeignKey(x => x.UserId)
+        .OnDelete(DeleteBehavior.Restrict);
+});
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("orders");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.TrackingNumber).HasColumnName("tracking_number").HasMaxLength(40);
+            entity.Property(x => x.ShopOrderCode).HasColumnName("shop_order_code").HasMaxLength(60);
+            entity.Property(x => x.CustomerId).HasColumnName("customer_id");
+            entity.Property(x => x.OriginWarehouseId).HasColumnName("origin_warehouse_id");
+            entity.Property(x => x.DestinationWarehouseId).HasColumnName("destination_warehouse_id");
+            entity.Property(x => x.SenderName).HasColumnName("sender_name").HasMaxLength(120);
+            entity.Property(x => x.SenderPhone).HasColumnName("sender_phone").HasMaxLength(20);
+            entity.Property(x => x.SenderAddress).HasColumnName("sender_address").HasMaxLength(500);
+            entity.Property(x => x.ReceiverName).HasColumnName("receiver_name").HasMaxLength(120);
+            entity.Property(x => x.ReceiverPhone).HasColumnName("receiver_phone").HasMaxLength(20);
+            entity.Property(x => x.ReceiverAddress).HasColumnName("receiver_address").HasMaxLength(500);
+            entity.Property(x => x.ReceiverProvinceCode).HasColumnName("receiver_province_code").HasMaxLength(20);
+            entity.Property(x => x.ReceiverWardCode).HasColumnName("receiver_ward_code").HasMaxLength(20);
+            entity.Property(x => x.ServiceType).HasColumnName("service_type").HasMaxLength(40);
+            entity.Property(x => x.CurrentStatus).HasColumnName("current_status").HasMaxLength(40);
+            entity.Property(x => x.TotalWeight).HasColumnName("total_weight").HasColumnType("decimal(12,3)");
+            entity.Property(x => x.ShippingFee).HasColumnName("shipping_fee").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.CodAmount).HasColumnName("cod_amount").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Note).HasColumnName("note").HasMaxLength(1000);
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+            entity.HasIndex(x => x.TrackingNumber).IsUnique();
+
+            entity.HasOne(x => x.Customer)
+                .WithMany()
+                .HasForeignKey(x => x.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("order_items");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ItemName).HasColumnName("item_name").HasMaxLength(180);
+            entity.Property(x => x.Quantity).HasColumnName("quantity");
+            entity.Property(x => x.Weight).HasColumnName("weight").HasColumnType("decimal(12,3)");
+            entity.Property(x => x.DeclaredValue).HasColumnName("declared_value").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
+
+            entity.HasOne(x => x.Order)
+                .WithMany(order => order.Items)
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderStatusHistory>(entity =>
+        {
+            entity.ToTable("order_status_history");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ChangedByUserId).HasColumnName("changed_by_user_id");
+            entity.Property(x => x.PreviousStatus).HasColumnName("previous_status").HasMaxLength(40);
+            entity.Property(x => x.NewStatus).HasColumnName("new_status").HasMaxLength(40);
+            entity.Property(x => x.Location).HasColumnName("location").HasMaxLength(300);
+            entity.Property(x => x.Note).HasColumnName("note").HasMaxLength(1000);
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasOne(x => x.Order)
+                .WithMany(order => order.StatusHistory)
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.ChangedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.ChangedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

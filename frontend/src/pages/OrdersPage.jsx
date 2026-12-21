@@ -29,7 +29,7 @@ function OrdersPage({ onCreateOrder }) {
         const shipments = []
         for (let page = 1; ; page++) {
           const batch = await apiRequest(
-            `/api/shipments?page=${page}&pageSize=100`,
+            `/api/orders?page=${page}&pageSize=100`,
           )
           shipments.push(...batch)
           if (batch.length < 100) break
@@ -41,16 +41,16 @@ function OrdersPage({ onCreateOrder }) {
             receiver: item.receiverName,
             destination: item.receiverAddress || '-',
             shopOrderCode: item.shopOrderCode || '',
-            content: '-',
+            content: item.itemSummary || '-',
             createdAt: new Date(
               item.createdAtUtc.endsWith('Z')
                 ? item.createdAtUtc
                 : `${item.createdAtUtc}Z`,
             ).toLocaleString('vi-VN'),
-            weight: '-',
-            fee: 0,
-            cod: 0,
-            status: item.status,
+            weight: `${Number(item.totalWeight || 0)} kg`,
+            fee: Number(item.shippingFee) || 0,
+            cod: Number(item.codAmount) || 0,
+            status: item.currentStatus,
           })),
         )
       } catch (error) {
