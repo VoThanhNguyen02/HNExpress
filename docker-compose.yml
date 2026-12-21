@@ -33,6 +33,7 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-hnexpress};User=${MYSQL_USER:-hnexpress};Password=${MYSQL_PASSWORD:-hnexpress_dev_password};
       Cors__AllowedOrigins__0: http://localhost:5173
+      Cors__AllowedOrigins__1: http://localhost:5174
       Jwt__Key: ${JWT_KEY}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__Port: ${SMTP_PORT:-587}
@@ -54,6 +55,17 @@ services:
     restart: unless-stopped
     ports:
       - '5173:80'
+    depends_on:
+      - backend
+
+  shipper-app:
+    build:
+      context: ./shipper-app
+      args:
+        VITE_API_URL: ""
+    restart: unless-stopped
+    ports:
+      - '5174:80'
     depends_on:
       - backend
 

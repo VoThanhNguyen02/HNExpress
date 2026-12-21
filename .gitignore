@@ -1,6 +1,8 @@
 .env
 frontend/node_modules/
 frontend/dist/
+shipper-app/node_modules/
+shipper-app/dist/
 backend/bin/
 backend/obj/
 .vs/

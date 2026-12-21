@@ -25,6 +25,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ShipperProfile> ShipperProfiles => Set<ShipperProfile>();
 
     public DbSet<ShipperAssignment> ShipperAssignments => Set<ShipperAssignment>();
+
+    public DbSet<DeliveryAttempt> DeliveryAttempts => Set<DeliveryAttempt>();
+
+    public DbSet<CodTransaction> CodTransactions => Set<CodTransaction>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -338,6 +342,64 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(x => x.AssignedByUser)
                 .WithMany()
                 .HasForeignKey(x => x.AssignedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<DeliveryAttempt>(entity =>
+        {
+            entity.ToTable("delivery_attempts");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ShipperId).HasColumnName("shipper_id");
+            entity.Property(x => x.AttemptNumber).HasColumnName("attempt_number").HasColumnType("tinyint unsigned");
+            entity.Property(x => x.Result).HasColumnName("result").HasMaxLength(30);
+            entity.Property(x => x.FailureReason).HasColumnName("failure_reason").HasMaxLength(500);
+            entity.Property(x => x.ProofImageUrl).HasColumnName("proof_image_url").HasMaxLength(1000);
+            entity.Property(x => x.Latitude).HasColumnName("latitude").HasColumnType("decimal(10,7)");
+            entity.Property(x => x.Longitude).HasColumnName("longitude").HasColumnType("decimal(10,7)");
+            entity.Property(x => x.AttemptedAtUtc).HasColumnName("attempted_at_utc");
+
+            entity.HasIndex(x => new { x.OrderId, x.AttemptNumber }).IsUnique();
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Shipper)
+                .WithMany()
+                .HasForeignKey(x => x.ShipperId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CodTransaction>(entity =>
+        {
+            entity.ToTable("cod_transactions");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ShipperId).HasColumnName("shipper_id");
+            entity.Property(x => x.TransactionType).HasColumnName("transaction_type").HasMaxLength(40);
+            entity.Property(x => x.Amount).HasColumnName("amount").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(30);
+            entity.Property(x => x.ReferenceCode).HasColumnName("reference_code").HasMaxLength(60);
+            entity.Property(x => x.CollectedAtUtc).HasColumnName("collected_at_utc");
+            entity.Property(x => x.ReconciledAtUtc).HasColumnName("reconciled_at_utc");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasIndex(x => x.ReferenceCode).IsUnique();
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Shipper)
+                .WithMany()
+                .HasForeignKey(x => x.ShipperId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }
