@@ -1,5 +1,5 @@
 const labels = {
-  CREATED: 'Đã tạo',
+  CREATED: 'Mới tạo',
   WAITING_PICKUP: 'Chờ lấy hàng',
   PICKED_UP: 'Đã lấy hàng',
   AT_ORIGIN_WAREHOUSE: 'Nhập kho hàng',

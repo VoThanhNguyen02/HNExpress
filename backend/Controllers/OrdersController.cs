@@ -192,7 +192,7 @@ public class OrdersController(AppDbContext db) : ControllerBase
 
         var order = new Order
         {
-            TrackingNumber = $"HNX-{Guid.NewGuid():N}",
+            TrackingNumber = $"HNX{now:yyMMdd}{Guid.NewGuid():N}"[..15].ToUpperInvariant(),
             ShopOrderCode = string.IsNullOrWhiteSpace(request.ShopOrderCode) ? null : request.ShopOrderCode.Trim(),
             CustomerId = customer.Id,
             SenderName = request.SenderName.Trim(),
@@ -288,6 +288,32 @@ public class OrdersController(AppDbContext db) : ControllerBase
             Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
             CreatedAtUtc = now
         });
+        if (TerminalStatuses.Contains(newStatus))
+        {
+            var active = await db.ShipperAssignments
+                .Where(a => a.OrderId == id && (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"))
+                .ToListAsync(cancellationToken);
+
+            foreach (var assignment in active)
+            {
+                assignment.AssignmentStatus = newStatus == "CANCELLED" ? "CANCELLED" : "COMPLETED";
+                assignment.CompletedAtUtc = now;
+
+                var hasOtherActive = await db.ShipperAssignments.AnyAsync(
+                    a => a.ShipperId == assignment.ShipperId &&
+                         a.OrderId != id &&
+                         (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"),
+                    cancellationToken);
+
+                if (!hasOtherActive)
+                {
+                    var shipperProfile = await db.ShipperProfiles
+                        .SingleOrDefaultAsync(s => s.Id == assignment.ShipperId, cancellationToken);
+                    if (shipperProfile is not null && shipperProfile.WorkingStatus == "BUSY")
+                        shipperProfile.WorkingStatus = "AVAILABLE";
+                }
+            }
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -337,11 +363,23 @@ public class OrdersController(AppDbContext db) : ControllerBase
             AssignedAtUtc = now
         });
 
+        var previousStatus = order.CurrentStatus;
+        if (order.CurrentStatus == "CREATED")
+        {
+            order.CurrentStatus = "WAITING_PICKUP";
+            order.UpdatedAtUtc = now;
+        }
+
+        if (shipper.WorkingStatus == "AVAILABLE")
+        {
+            shipper.WorkingStatus = "BUSY";
+        }
+
         db.OrderStatusHistories.Add(new OrderStatusHistory
         {
             OrderId = order.Id,
             ChangedByUserId = userId.Value,
-            PreviousStatus = order.CurrentStatus,
+            PreviousStatus = previousStatus,
             NewStatus = order.CurrentStatus,
             Note = $"Phân công shipper: {shipper.User.FullName} ({shipper.ShipperCode})",
             CreatedAtUtc = now
