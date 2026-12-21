@@ -42,6 +42,10 @@ public class ShipmentsController(AppDbContext db) : ControllerBase
             SenderName = request.SenderName.Trim(),
             SenderPhone = request.SenderPhone.Trim(),
             ReceiverName = request.ReceiverName.Trim(),
+            ReceiverAddress = request.ReceiverAddress.Trim(),
+            ReceiverProvinceCode = request.ReceiverProvinceCode.Trim(),
+            ReceiverWardCode = request.ReceiverWardCode.Trim(),
+            ShopOrderCode = request.ShopOrderCode.Trim(),
             Status = "CREATED",
             CreatedAtUtc = DateTime.UtcNow
         };

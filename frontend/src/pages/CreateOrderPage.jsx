@@ -3,7 +3,10 @@ import TextInput from '../components/Form/TextInput.jsx'
 import FormActions from '../components/Form/FormActions.jsx'
 import { apiRequest } from '../services/apiClient.js'
 import SelectInput from '../components/Form/SelectInput.jsx'
-import { getProvinces } from '../services/LocationService.js'
+import {
+  getProvinces,
+  getWardsByProvince,
+} from '../services/LocationService.js'
 
 function CreateOrderPage({ onCancel }) {
   const [senderName, setSenderName] = useState('')
@@ -17,6 +20,7 @@ function CreateOrderPage({ onCancel }) {
   const [receiverWardCode, setReceiverWardCode] = useState('')
   const [provinces, setProvinces] = useState([])
   const [locationError, setLocationError] = useState('')
+  const [wards, setWards] = useState([])
 
   useEffect(() => {
     let cancelled = false
@@ -67,6 +71,10 @@ function CreateOrderPage({ onCancel }) {
           senderName: senderName.trim(),
           senderPhone: senderPhone.trim(),
           receiverName: receiverName.trim(),
+          receiverAddress: receiverAddress.trim(),
+          receiverProvinceCode,
+          receiverWardCode,
+          shopOrderCode: shopOrderCode.trim(),
         }),
       })
 
@@ -77,6 +85,36 @@ function CreateOrderPage({ onCancel }) {
       setIsCreating(false)
     }
   }
+  useEffect(() => {
+    let cancelled = false
+
+    setWards([])
+    setReceiverWardCode('')
+
+    if (!receiverProvinceCode) return
+
+    async function loadWards() {
+      setLocationError('')
+
+      try {
+        const data = await getWardsByProvince(receiverProvinceCode)
+
+        if (!cancelled) {
+          setWards(data)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLocationError(error.message)
+        }
+      }
+    }
+
+    loadWards()
+
+    return () => {
+      cancelled = true
+    }
+  }, [receiverProvinceCode])
   return (
     <section className="orders-page">
       <div className="page-heading">
@@ -149,13 +187,24 @@ function CreateOrderPage({ onCancel }) {
               required
             />
 
+            <SelectInput
+              label="Phường / Xã người nhận"
+              name="receiverWardCode"
+              value={receiverWardCode}
+              onChange={(event) => setReceiverWardCode(event.target.value)}
+              options={wards.map((ward) => ({
+                value: String(ward.code),
+                label: ward.name,
+              }))}
+              required
+            />
+
             <TextInput
               label="Mã đơn hàng của shop"
               name="shopOrderCode"
               value={shopOrderCode}
               onChange={(event) => setShopOrderCode(event.target.value)}
-              placeholder="Nhập mã đơn hàng riêng của shop"
-              required
+              placeholder="Nhập mã đơn hàng riêng của shop (tùy chọn)"
             />
           </div>
           {locationError && <p role="alert">{locationError}</p>}

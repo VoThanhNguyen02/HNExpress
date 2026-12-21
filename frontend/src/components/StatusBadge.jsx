@@ -1,12 +1,16 @@
 const labels = {
-  CREATED: 'Mới tạo',
-  WaitingPickup: 'Chờ lấy hàng',
-  PickedUp: 'Đã lấy hàng',
-  InTransit: 'Đang vận chuyển',
-  Delivering: 'Đang giao',
-  Delivered: 'Đã giao',
-  Failed: 'Giao thất bại',
-  Returned: 'Hoàn hàng',
+  CREATED: 'Đã tạo',
+  WAITING_PICKUP: 'Chờ lấy hàng',
+  PICKED_UP: 'Đã lấy hàng',
+  AT_ORIGIN_WAREHOUSE: 'Nhập kho hàng',
+  IN_TRANSIT: 'Đang trung chuyển',
+  AT_DESTINATION_WAREHOUSE: 'Tới kho đích',
+  OUT_FOR_DELIVERY: 'Đang giao hàng',
+  DELIVERED: 'Giao thành công',
+  DELIVERY_FAILED: 'Giao thất bại',
+  RETURNING: 'Đang trả hàng',
+  RETURNED: 'Đã trả hàng',
+  CANCELLED: 'Đã hủy',
 }
 
 export default function StatusBadge({ status }) {

@@ -3,27 +3,25 @@ import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
 
 const orderTabs = [
-  { id: 'all', label: 'Tất cả', count: 12530 },
+  { id: 'all', label: 'Tất cả' },
   { id: 'CREATED', label: 'Mới tạo' },
-  { id: 'WaitingPickup', label: 'Chờ lấy hàng', count: 421 },
-  { id: 'PickedUp', label: 'Đã lấy hàng', count: 336 },
-  { id: 'InTransit', label: 'Đang vận chuyển', count: 302 },
-  { id: 'Delivering', label: 'Đang giao', count: 511 },
-  { id: 'Delivered', label: 'Giao thành công', count: 9812 },
-  { id: 'Failed', label: 'Giao thất bại', count: 28 },
-  { id: 'Returned', label: 'Hoàn hàng', count: 490 },
+  { id: 'WAITING_PICKUP', label: 'Chờ lấy hàng' },
+  { id: 'PICKED_UP', label: 'Đã lấy hàng' },
+  { id: 'AT_ORIGIN_WAREHOUSE', label: 'Nhập kho nguồn' },
+  { id: 'IN_TRANSIT', label: 'Đang trung chuyển' },
+  { id: 'AT_DESTINATION_WAREHOUSE', label: 'Tới kho đích' },
+  { id: 'OUT_FOR_DELIVERY', label: 'Đang giao' },
+  { id: 'DELIVERED', label: 'Giao thành công' },
+  { id: 'DELIVERY_FAILED', label: 'Giao thất bại' },
+  { id: 'RETURNING', label: 'Đang hoàn' },
+  { id: 'RETURNED', label: 'Đã hoàn' },
+  { id: 'CANCELLED', label: 'Đã hủy' },
 ]
 
 function OrdersPage({ onCreateOrder }) {
   const [orders, setOrders] = useState([])
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [senderName, setSenderName] = useState('')
-  const [senderPhone, setSenderPhone] = useState('')
-  const [receiverName, setReceiverName] = useState('')
-  const [isCreating, setIsCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
 
   useEffect(() => {
     async function loadOrders() {
@@ -41,7 +39,8 @@ function OrdersPage({ onCreateOrder }) {
           shipments.map((item) => ({
             code: item.trackingNumber,
             receiver: item.receiverName,
-            destination: '-',
+            destination: item.receiverAddress || '-',
+            shopOrderCode: item.shopOrderCode || '',
             content: '-',
             createdAt: new Date(
               item.createdAtUtc.endsWith('Z')
@@ -75,6 +74,7 @@ function OrdersPage({ onCreateOrder }) {
           matchesTab &&
           (!query ||
             order.code.toLowerCase().includes(query) ||
+            order.shopOrderCode.toLowerCase().includes(query) ||
             order.receiver.toLowerCase().includes(query))
         )
       }),
@@ -83,60 +83,6 @@ function OrdersPage({ onCreateOrder }) {
   const totalCod = filteredOrders.reduce((sum, order) => sum + order.cod, 0)
   const totalFee = filteredOrders.reduce((sum, order) => sum + order.fee, 0)
 
-  async function createShipment() {
-    if (isCreating) return
-
-    if (!senderName.trim() || !receiverName.trim()) {
-      setCreateError('Cậu nhập đủ tên người gửi và người nhận nhé.')
-      return
-    }
-
-    setIsCreating(true)
-    setCreateError('')
-
-    try {
-      const item = await apiRequest('/api/shipments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderName: senderName.trim(),
-          senderPhone: senderPhone.trim(),
-          receiverName: receiverName.trim(),
-        }),
-      })
-
-      setOrders((current) => [
-        {
-          code: item.trackingNumber,
-          receiver: item.receiverName,
-          destination: '-',
-          content: '-',
-          createdAt: new Date(
-            item.createdAtUtc.endsWith('Z')
-              ? item.createdAtUtc
-              : `${item.createdAtUtc}Z`,
-          ).toLocaleString('vi-VN'),
-          weight: '-',
-          fee: 0,
-          cod: 0,
-          status: item.status,
-        },
-        ...current,
-      ])
-
-      setSenderName('')
-      setReceiverName('')
-      setSenderPhone('')
-      setShowCreateForm(false)
-      setKeyword('')
-      setSearchKeyword('')
-      setActiveTab('all')
-    } catch (error) {
-      setCreateError(error.message)
-    } finally {
-      setIsCreating(false)
-    }
-  }
   function clearFilters() {
     setKeyword('')
     setSearchKeyword('')
@@ -158,63 +104,6 @@ function OrdersPage({ onCreateOrder }) {
           + Tạo đơn hàng
         </button>
       </div>
-
-      {showCreateForm && (
-        <div className="shipment-modal-overlay">
-          <div className="shipment-modal">
-            <h3>Tạo đơn hàng mới</h3>
-
-            <label className="filter-field">
-              <span>người gửi</span>
-              <input
-                value={senderName}
-                onChange={(event) => setSenderName(event.target.value)}
-                placeholder="Nhập tên người gửi"
-                maxLength={120}
-                disabled={isCreating}
-              />
-            </label>
-
-            <label className="filter-field">
-              <span>Số điện thoại người gửi</span>
-              <input
-                type="tel"
-                value={senderPhone}
-                onChange={(event) => setSenderPhone(event.target.value)}
-                placeholder="Ví dụ: 0901234567"
-                maxLength={10}
-                disabled={isCreating}
-              />
-            </label>
-
-            <label className="filter-field">
-              <span>Người nhận</span>
-              <input
-                value={receiverName}
-                onChange={(event) => setReceiverName(event.target.value)}
-                placeholder="Nhập tên người nhận"
-                maxLength={120}
-                disabled={isCreating}
-              />
-            </label>
-            {createError && <p role="alert">{createError}</p>}
-            <button
-              className="primary-button"
-              onClick={createShipment}
-              disabled={isCreating}
-            >
-              {isCreating ? 'Đang lưu...' : 'Lưu vận đơn'}
-            </button>
-            <button
-              className="secondary-button"
-              onClick={() => setShowCreateForm(false)}
-              disabled={isCreating}
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
 
       {loading && <p role="status">Đang tải vận đơn...</p>}
       {loadError && <p role="alert">{loadError}</p>}
@@ -242,7 +131,7 @@ function OrdersPage({ onCreateOrder }) {
             <input
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="Nhập mã vận đơn hoặc người nhận"
+              placeholder="Nhập mã vận đơn, mã shop hoặc người nhận"
             />
           </label>
           <label className="filter-field">
@@ -295,7 +184,7 @@ function OrdersPage({ onCreateOrder }) {
                 </th>
                 <th>Mã vận đơn</th>
                 <th>Người nhận</th>
-                <th>Địa chỉ hành chính</th>
+                <th>Địa chỉ chi tiết</th>
                 <th>Nội dung hàng hóa</th>
                 <th>Thời gian tạo đơn</th>
                 <th>Trọng lượng</th>
@@ -313,6 +202,11 @@ function OrdersPage({ onCreateOrder }) {
                   </td>
                   <td>
                     <strong className="tracking-code">{order.code}</strong>
+                    {order.shopOrderCode && (
+                      <div className="shop-order-code">
+                        Shop: {order.shopOrderCode}
+                      </div>
+                    )}
                   </td>
                   <td>{order.receiver}</td>
                   <td>{order.destination}</td>

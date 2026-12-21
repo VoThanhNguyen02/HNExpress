@@ -9,3 +9,17 @@ export async function getProvinces() {
 
   return response.json()
 }
+
+export async function getWardsByProvince(provinceCode) {
+  if (!provinceCode) return []
+
+  const response = await fetch(
+    `${LOCATION_API_URL}/w/?province=${encodeURIComponent(provinceCode)}`,
+  )
+
+  if (!response.ok) {
+    throw new Error('Không tải được danh sách phường/xã.')
+  }
+
+  return response.json()
+}

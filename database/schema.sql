@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS Shipments (
     SenderName LONGTEXT NOT NULL,
     SenderPhone VARCHAR(20) NOT NULL DEFAULT '',
     ReceiverName LONGTEXT NOT NULL,
+    ReceiverAddress VARCHAR(500) NOT NULL DEFAULT '',
+    ReceiverProvinceCode VARCHAR(20) NOT NULL DEFAULT '',
+    ReceiverWardCode VARCHAR(20) NOT NULL DEFAULT '',
+    ShopOrderCode VARCHAR(60) NOT NULL DEFAULT '',
     Status LONGTEXT NOT NULL,
     CreatedAtUtc DATETIME(6) NOT NULL,
     PRIMARY KEY (Id)
