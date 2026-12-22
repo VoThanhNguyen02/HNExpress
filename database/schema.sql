@@ -338,3 +338,19 @@ CREATE TABLE IF NOT EXISTS cod_reconciliation_items (
     CONSTRAINT ck_cod_reconciliation_items_status CHECK (item_status IN ('PENDING','CONFIRMED','CANCELLED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS shipper_activation_tokens (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    shipper_id BIGINT UNSIGNED NOT NULL,
+    token_hash VARCHAR(128) NOT NULL,
+    expires_at_utc DATETIME(6) NOT NULL,
+    used_at_utc DATETIME(6) NULL,
+    revoked_at_utc DATETIME(6) NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_shipper_activation_tokens_hash (token_hash),
+    KEY ix_shipper_activation_tokens_shipper (shipper_id, created_at_utc),
+    CONSTRAINT fk_shipper_activation_shipper FOREIGN KEY (shipper_id) REFERENCES shipper_profiles (id) ON DELETE CASCADE,
+    CONSTRAINT fk_shipper_activation_created_by FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+

@@ -5,7 +5,7 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background: #f1f5f9;
+  background: #f3f6fb;
   color: #0f172a;
 }
 
@@ -19,25 +19,26 @@ a {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: linear-gradient(160deg, #dc2626 0%, #b91c1c 45%, #f1f5f9 45%);
+  background: linear-gradient(160deg, #2563eb 0%, #1d4ed8 46%, #f3f6fb 46%);
 }
 
 .login-card {
   width: 100%;
-  max-width: 390px;
+  max-width: 400px;
   background: #fff;
   border-radius: 20px;
-  padding: 28px 22px;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
+  padding: 30px 24px;
+  border: 1px solid #e6ebf3;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.14);
 }
 
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   border-radius: 14px;
-  background: #dc2626;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
   font-weight: 800;
   letter-spacing: 0.5px;
@@ -64,6 +65,12 @@ a {
   gap: 12px;
 }
 
+.orders-list-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+}
+
 .field {
   display: grid;
   gap: 6px;
@@ -78,16 +85,24 @@ a {
   border: 1px solid #cbd5e1;
   border-radius: 12px;
   font-size: 15px;
+  background: #fff;
+}
+
+.field input:focus,
+.sheet input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
 .app-shell {
-  max-width: 480px;
+  width: 100%;
+  max-width: 1120px;
   margin: 0 auto;
   min-height: 100dvh;
-  background: #f8fafc;
+  background: #f3f6fb;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 0 40px rgba(15, 23, 42, 0.08);
 }
 
 .app-header {
@@ -97,14 +112,17 @@ a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 16px;
-  background: #dc2626;
+  gap: 12px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.22);
 }
 
 .header-brand {
   font-size: 17px;
   font-weight: 800;
+  letter-spacing: 0.2px;
 }
 
 .header-sub {
@@ -115,10 +133,11 @@ a {
 .status-pill {
   border: 0;
   border-radius: 999px;
-  padding: 7px 12px;
+  padding: 7px 13px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .status-AVAILABLE {
@@ -127,8 +146,8 @@ a {
 }
 
 .status-BUSY {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .status-OFFLINE,
@@ -139,34 +158,37 @@ a {
 
 .app-content {
   flex: 1;
-  padding: 14px 14px 86px;
+  padding: 14px 14px calc(86px + env(safe-area-inset-bottom));
   display: grid;
   align-content: start;
-  gap: 12px;
+  gap: 14px;
 }
 
 .summary-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .summary-card {
   background: #fff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ebf3;
   border-radius: 14px;
-  padding: 10px;
+  padding: 12px;
   display: grid;
   gap: 4px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .summary-card span {
   font-size: 11px;
   color: #64748b;
+  font-weight: 600;
 }
 
 .summary-card strong {
-  font-size: 15px;
+  font-size: clamp(14px, 3.8vw, 20px);
+  color: #0f172a;
 }
 
 .segment {
@@ -176,39 +198,44 @@ a {
 
 .segment button {
   flex: 1;
-  padding: 10px;
+  padding: 10px 12px;
   border: 1px solid #cbd5e1;
   border-radius: 12px;
   background: #fff;
+  color: #334155;
   font-weight: 600;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .segment button.active {
-  background: #0f172a;
+  background: #2563eb;
   color: #fff;
-  border-color: #0f172a;
+  border-color: #2563eb;
 }
 
 .segment .refresh-btn {
-  flex: 0 0 42px;
-  font-size: 16px;
+  flex: 0 0 44px;
+  font-size: 17px;
 }
 
 .order-card,
 .panel-card {
   background: #fff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ebf3;
   border-radius: 16px;
-  padding: 14px;
+  padding: 15px;
   display: grid;
   gap: 10px;
+  align-content: start;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .panel-card.highlight {
-  background: #dc2626;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
   border: 0;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.24);
 }
 
 .panel-card h2,
@@ -226,6 +253,7 @@ a {
 .code {
   color: #2563eb;
   font-size: 15px;
+  word-break: break-word;
 }
 
 .tiny {
@@ -236,7 +264,7 @@ a {
 .badge {
   font-size: 11px;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
   white-space: nowrap;
   background: #f1f5f9;
@@ -253,13 +281,15 @@ a {
   display: grid;
   gap: 4px;
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .money-row {
   display: flex;
   justify-content: space-between;
-  padding-top: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
   border-top: 1px dashed #e2e8f0;
 }
 
@@ -284,6 +314,11 @@ a {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
 }
 
 .btn:disabled {
@@ -296,9 +331,10 @@ a {
 }
 
 .btn-primary { background: #2563eb; color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
 .btn-success { background: #16a34a; color: #fff; }
 .btn-danger { background: #dc2626; color: #fff; }
-.btn-soft { background: #f1f5f9; color: #0f172a; }
+.btn-soft { background: #eff6ff; color: #1d4ed8; }
 .btn-outline { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
 
 .alert {
@@ -323,6 +359,9 @@ a {
   text-align: center;
   color: #64748b;
   padding: 40px 16px;
+  background: #fff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 16px;
 }
 
 .sheet-backdrop {
@@ -340,7 +379,7 @@ a {
   max-width: 480px;
   background: #fff;
   border-radius: 20px 20px 0 0;
-  padding: 20px 16px 24px;
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
   display: grid;
   gap: 12px;
 }
@@ -364,25 +403,24 @@ a {
 }
 
 .reason-list button.active {
-  border-color: #dc2626;
-  background: #fef2f2;
-  color: #b91c1c;
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
   font-weight: 600;
 }
 
 .bottom-nav {
   position: fixed;
   bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
+  left: 0;
+  right: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   background: #fff;
-  border-top: 1px solid #e2e8f0;
-  padding: 8px 0;
+  border-top: 1px solid #e6ebf3;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
   z-index: 20;
+  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.05);
 }
 
 .bottom-nav button {
@@ -402,5 +440,85 @@ a {
 }
 
 .bottom-nav button.active {
-  color: #dc2626;
+  color: #2563eb;
+}
+
+/* Tablet */
+@media (min-width: 640px) {
+  .app-content {
+    padding: 20px 24px calc(92px + env(safe-area-inset-bottom));
+  }
+  .orders-list-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sheet-backdrop {
+    align-items: center;
+  }
+  .sheet {
+    border-radius: 20px;
+    padding: 22px;
+  }
+}
+
+/* Desktop */
+@media (min-width: 1024px) {
+  .app-header {
+    order: -2;
+    border-radius: 0 0 18px 18px;
+    padding: 16px 28px;
+  }
+  .app-content {
+    padding: 24px 28px 40px;
+  }
+  .orders-list-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .bottom-nav {
+    position: sticky;
+    top: 66px;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    order: -1;
+    max-width: 460px;
+    margin: 16px 28px 0;
+    border: 1px solid #e6ebf3;
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .bottom-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .bottom-nav button.active {
+    background: #eff6ff;
+    color: #2563eb;
+  }
+  .bottom-nav button span {
+    font-size: 13px;
+  }
+}
+
+/* Extra-small phones */
+@media (max-width: 375px) {
+  .summary-row {
+    gap: 6px;
+  }
+  .summary-card {
+    padding: 8px;
+  }
+  .quick-links,
+  .action-grid {
+    grid-template-columns: 1fr;
+  }
+  .span-2 {
+    grid-column: span 1;
+  }
 }

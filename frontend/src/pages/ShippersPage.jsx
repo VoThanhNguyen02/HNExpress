@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import QRCode from 'qrcode'
 import { apiRequest } from '../services/apiClient.js'
 
 const statusOptions = [
@@ -8,6 +9,9 @@ const statusOptions = [
   { value: 'SUSPENDED', label: 'Tạm khóa' },
 ]
 
+const defaultShipperAppUrl =
+  import.meta.env.VITE_SHIPPER_APP_URL || 'http://192.168.1.96:5174'
+
 export default function ShippersPage() {
   const [shippers, setShippers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -15,6 +19,10 @@ export default function ShippersPage() {
   const [keyword, setKeyword] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [qrState, setQrState] = useState(null)
+  const [qrDataUrl, setQrDataUrl] = useState('')
+  const [appBaseUrl, setAppBaseUrl] = useState(defaultShipperAppUrl)
+  const [copied, setCopied] = useState(false)
   const [form, setForm] = useState({
     fullName: '',
     email: '',
@@ -40,6 +48,18 @@ export default function ShippersPage() {
   useEffect(() => {
     loadShippers()
   }, [])
+
+  useEffect(() => {
+    if (!qrState?.activationPath) {
+      setQrDataUrl('')
+      return
+    }
+    const base = appBaseUrl.trim().replace(/\/+$/, '')
+    const fullUrl = `${base}${qrState.activationPath}`
+    QRCode.toDataURL(fullUrl, { width: 280, margin: 2 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''))
+  }, [qrState, appBaseUrl])
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase()
@@ -94,8 +114,37 @@ export default function ShippersPage() {
     }
   }
 
+  async function handleGenerateQr(shipperId) {
+    setError('')
+    setCopied(false)
+    try {
+      const result = await apiRequest(`/api/shippers/${shipperId}/activation-qr`, {
+        method: 'POST',
+      })
+      setQrState({ ...result, shipperId })
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!qrState?.activationPath) return
+    const fullUrl = `${appBaseUrl.trim().replace(/\/+$/, '')}${qrState.activationPath}`
+    try {
+      await navigator.clipboard.writeText(fullUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('Không sao chép được link, cậu chọn và copy thủ công nhé.')
+    }
+  }
+
   const countBy = (status) =>
     shippers.filter((s) => s.workingStatus === status).length
+
+  const fullActivationUrl = qrState
+    ? `${appBaseUrl.trim().replace(/\/+$/, '')}${qrState.activationPath}`
+    : ''
 
   return (
     <section className="orders-page">
@@ -150,16 +199,12 @@ export default function ShippersPage() {
               <input
                 placeholder="Phương tiện (vd: Xe máy)"
                 value={form.vehicleType}
-                onChange={(e) =>
-                  setForm({ ...form, vehicleType: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, vehicleType: e.target.value })}
               />
               <input
                 placeholder="Biển số xe (vd: 59X1-12345)"
                 value={form.licensePlate}
-                onChange={(e) =>
-                  setForm({ ...form, licensePlate: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, licensePlate: e.target.value })}
               />
             </div>
             <button className="primary-button" type="submit" disabled={saving}>
@@ -212,6 +257,7 @@ export default function ShippersPage() {
                 <th>Đơn đang giữ</th>
                 <th>Đã hoàn thành</th>
                 <th>Trạng thái</th>
+                <th>Kích hoạt</th>
               </tr>
             </thead>
             <tbody>
@@ -238,6 +284,15 @@ export default function ShippersPage() {
                       ))}
                     </select>
                   </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => handleGenerateQr(s.id)}
+                    >
+                      QR kích hoạt
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -250,6 +305,64 @@ export default function ShippersPage() {
           )}
         </div>
       </article>
+
+      {qrState && (
+        <div className="shipment-modal-overlay" onClick={() => setQrState(null)}>
+          <div className="shipment-modal" onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center', maxWidth: 420 }}>
+            <h3>QR kích hoạt Shipper</h3>
+            <p style={{ margin: '4px 0 8px', color: '#475569' }}>
+              <strong>{qrState.shipperCode}</strong> · {qrState.fullName}
+            </p>
+            <p style={{ fontSize: 12, color: '#dc2626', margin: '0 0 10px' }}>
+              Mã dùng đúng 1 lần — shipper đặt mật khẩu xong sẽ tự hết hạn (tối đa 24h).
+            </p>
+
+            {qrDataUrl && (
+              <img
+                src={qrDataUrl}
+                alt="QR kích hoạt tài khoản shipper"
+                style={{ width: 240, height: 240, margin: '0 auto 10px', display: 'block', borderRadius: 12, border: '1px solid #e2e8f0' }}
+              />
+            )}
+
+            <label className="filter-field" style={{ textAlign: 'left', marginBottom: 8 }}>
+              <span>Địa chỉ App Shipper</span>
+              <input
+                value={appBaseUrl}
+                onChange={(e) => setAppBaseUrl(e.target.value)}
+                placeholder="http://192.168.1.96:5174"
+              />
+            </label>
+
+            <input
+              readOnly
+              value={fullActivationUrl}
+              style={{ width: '100%', fontSize: 11, padding: 6, marginBottom: 10, borderRadius: 6, border: '1px solid #cbd5e1' }}
+            />
+
+            <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
+              Hết hạn lúc:{' '}
+              {new Date(
+                qrState.expiresAtUtc.endsWith('Z')
+                  ? qrState.expiresAtUtc
+                  : `${qrState.expiresAtUtc}Z`,
+              ).toLocaleString('vi-VN')}
+            </p>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="secondary-button" onClick={handleCopyLink}>
+                {copied ? 'Đã copy!' : 'Copy link'}
+              </button>
+              <button type="button" className="primary-button" onClick={() => handleGenerateQr(qrState.shipperId)}>
+                Cấp lại mã mới
+              </button>
+              <button type="button" className="secondary-button" onClick={() => setQrState(null)}>
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

@@ -6,6 +6,8 @@ using System.Security.Claims;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Models;
 using Microsoft.AspNetCore.Identity;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace HNExpress.Api.Controllers;
 
@@ -134,5 +136,58 @@ public class ShippersController(AppDbContext db, IPasswordHasher<User> passwordH
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(new { shipper.Id, shipper.WorkingStatus });
+    }
+
+    [HttpPost("{id:long:min(1)}/activation-qr")]
+    [Authorize(Roles = "ADMIN,DISPATCHER")]
+    public async Task<ActionResult> CreateActivationQr(ulong id, CancellationToken cancellationToken)
+    {
+        var shipper = await db.ShipperProfiles
+            .Include(s => s.User)
+            .SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (shipper is null)
+            return NotFound(new { message = "Không tìm thấy shipper." });
+
+        var now = DateTime.UtcNow;
+        var currentUserId = ulong.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (ulong?)null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var oldTokens = await db.ShipperActivationTokens
+            .Where(t => t.ShipperId == shipper.Id && t.UsedAtUtc == null && t.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var old in oldTokens)
+            old.RevokedAtUtc = now;
+
+        var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .Replace("+", "-")
+            .Replace("/", "_")
+            .TrimEnd('=');
+
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
+        var expiresAtUtc = now.AddHours(24);
+
+        db.ShipperActivationTokens.Add(new ShipperActivationToken
+        {
+            ShipperId = shipper.Id,
+            TokenHash = tokenHash,
+            ExpiresAtUtc = expiresAtUtc,
+            CreatedByUserId = currentUserId,
+            CreatedAtUtc = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
+        {
+            token = rawToken,
+            activationPath = $"/activate?token={rawToken}",
+            expiresAtUtc,
+            shipper.ShipperCode,
+            shipper.User.FullName,
+            shipper.User.Email
+        });
     }
 }

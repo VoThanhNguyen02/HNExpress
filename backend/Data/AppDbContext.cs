@@ -29,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DeliveryAttempt> DeliveryAttempts => Set<DeliveryAttempt>();
 
     public DbSet<CodTransaction> CodTransactions => Set<CodTransaction>();
+
+    public DbSet<ShipperActivationToken> ShipperActivationTokens => Set<ShipperActivationToken>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -400,6 +402,33 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(x => x.Shipper)
                 .WithMany()
                 .HasForeignKey(x => x.ShipperId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ShipperActivationToken>(entity =>
+        {
+            entity.ToTable("shipper_activation_tokens");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.ShipperId).HasColumnName("shipper_id");
+            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(128);
+            entity.Property(x => x.ExpiresAtUtc).HasColumnName("expires_at_utc");
+            entity.Property(x => x.UsedAtUtc).HasColumnName("used_at_utc");
+            entity.Property(x => x.RevokedAtUtc).HasColumnName("revoked_at_utc");
+            entity.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+
+            entity.HasOne(x => x.Shipper)
+                .WithMany()
+                .HasForeignKey(x => x.ShipperId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

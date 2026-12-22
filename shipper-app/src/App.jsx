@@ -45,8 +45,8 @@ function getLocation() {
   })
 }
 
-function LoginScreen({ onLogin }) {
-  const [email, setEmail] = useState('')
+function LoginScreen({ onLogin, initialEmail = '', notice = '' }) {
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -80,6 +80,7 @@ function LoginScreen({ onLogin }) {
         <div className="brand-mark">HNX</div>
         <h1>HNExpress Shipper</h1>
         <p className="muted">Ứng dụng dành cho nhân viên giao nhận</p>
+        {notice && <p className="toast" style={{ marginBottom: 12 }}>{notice}</p>}
 
         <form onSubmit={handleSubmit} className="stack">
           <label className="field">
@@ -112,8 +113,128 @@ function LoginScreen({ onLogin }) {
   )
 }
 
+function ActivateScreen({ token, onActivated, onCancel }) {
+  const [info, setInfo] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+
+  useEffect(() => {
+    apiRequest(`/api/shipper/activate/${encodeURIComponent(token)}`)
+      .then(setInfo)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [token])
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (submitting) return
+    if (newPassword.length < 8) {
+      setError('Mật khẩu phải có ít nhất 8 ký tự.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Xác nhận mật khẩu không khớp.')
+      return
+    }
+    setError('')
+    setSubmitting(true)
+    try {
+      const result = await apiRequest('/api/shipper/activate', {
+        method: 'POST',
+        body: JSON.stringify({ token, newPassword, confirmPassword }),
+      })
+      onActivated(result.email, result.message)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="login-shell">
+      <div className="login-card">
+        <div className="brand-mark">HNX</div>
+        <h1>Kích hoạt Shipper</h1>
+        {loading && <p className="muted">Đang kiểm tra mã QR...</p>}
+
+        {!loading && error && !info && (
+          <div className="stack">
+            <p className="alert">{error}</p>
+            <button type="button" className="btn btn-primary btn-lg" onClick={onCancel}>
+              Về màn đăng nhập
+            </button>
+          </div>
+        )}
+
+        {!loading && info && (
+          <form onSubmit={handleSubmit} className="stack">
+            <p className="muted" style={{ marginBottom: 4 }}>
+              <strong>{info.shipperCode}</strong> · {info.fullName}
+              <br />
+              {info.email}
+            </p>
+            <p className="tiny">
+              Mã QR chỉ dùng đúng 1 lần. Đặt mật khẩu xong mã sẽ tự hết hạn.
+            </p>
+            <label className="field">
+              <span>Mật khẩu mới (tối thiểu 8 ký tự)</span>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Nhập mật khẩu mới"
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Xác nhận mật khẩu</span>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu mới"
+                required
+              />
+            </label>
+            {error && <p className="alert">{error}</p>}
+            <button className="btn btn-primary btn-lg" type="submit" disabled={submitting}>
+              {submitting ? 'Đang kích hoạt...' : 'Kích hoạt tài khoản'}
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  )
+}
+
 export default function App() {
   const [session, setSession] = useState(() => getSession())
+  const [activationToken, setActivationToken] = useState(() =>
+    new URLSearchParams(window.location.search).get('token'),
+  )
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginNotice, setLoginNotice] = useState('')
+  const [installPrompt, setInstallPrompt] = useState(null)
+
+  useEffect(() => {
+    const onBeforeInstall = (event) => {
+      event.preventDefault()
+      setInstallPrompt(event)
+    }
+    window.addEventListener('beforeinstallprompt', onBeforeInstall)
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+  }, [])
+
+  async function handleInstallApp() {
+    if (!installPrompt) return
+    installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
   const [profile, setProfile] = useState(null)
   const [orders, setOrders] = useState([])
   const [tab, setTab] = useState('tasks')
@@ -234,7 +355,38 @@ export default function App() {
     setOrders([])
   }
 
-  if (!session) return <LoginScreen onLogin={setSession} />
+  if (activationToken) {
+    return (
+      <ActivateScreen
+        token={activationToken}
+        onActivated={(email, msg) => {
+          window.history.replaceState({}, '', '/')
+          setActivationToken(null)
+          setLoginEmail(email)
+          setLoginNotice(msg || 'Kích hoạt thành công! Vui lòng đăng nhập.')
+        }}
+        onCancel={() => {
+          window.history.replaceState({}, '', '/')
+          setActivationToken(null)
+        }}
+      />
+    )
+  }
+
+  if (!session) {
+    return (
+      <>
+        <LoginScreen onLogin={setSession} initialEmail={loginEmail} notice={loginNotice} />
+        {installPrompt && (
+          <div style={{ position: 'fixed', bottom: 16, left: 16, right: 16, display: 'flex', justifyContent: 'center' }}>
+            <button type="button" className="btn btn-primary btn-lg" style={{ maxWidth: 390, boxShadow: '0 8px 24px rgba(37,99,235,0.35)' }} onClick={handleInstallApp}>
+              📲 Cài app về điện thoại
+            </button>
+          </div>
+        )}
+      </>
+    )
+  }
 
   return (
     <div className="app-shell">
@@ -266,6 +418,11 @@ export default function App() {
       <main className="app-content">
         {toast && <div className="toast">{toast}</div>}
         {error && <div className="alert">{error}</div>}
+        {installPrompt && (
+          <button type="button" className="btn btn-primary btn-lg" onClick={handleInstallApp}>
+            📲 Cài HNExpress Shipper về máy
+          </button>
+        )}
 
         {tab === 'tasks' && (
           <>
@@ -304,7 +461,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="stack">
+            <div className="orders-list-grid">
               {filteredOrders.map((order) => {
                 const isBusy = busyId === order.orderId
                 const mapsQuery = encodeURIComponent(order.receiverAddress)

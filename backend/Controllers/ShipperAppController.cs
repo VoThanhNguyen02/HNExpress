@@ -1,9 +1,13 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Data;
 using HNExpress.Api.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace HNExpress.Api.Controllers;
@@ -11,7 +15,7 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize(Roles = "SHIPPER")]
 [Route("api/shipper")]
-public class ShipperAppController(AppDbContext db) : ControllerBase
+public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwordHasher) : ControllerBase
 {
     private static readonly string[] TerminalStatuses = ["DELIVERED", "RETURNED", "CANCELLED"];
 
@@ -451,5 +455,85 @@ public class ShipperAppController(AppDbContext db) : ControllerBase
             cancellationToken);
 
         if (!hasOther) shipper.WorkingStatus = "AVAILABLE";
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [HttpGet("activate/{token}")]
+    public async Task<ActionResult> ValidateActivationToken(string token, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length < 20)
+            return BadRequest(new { message = "Mã QR không hợp lệ." });
+
+        var tokenHash = HashToken(token.Trim());
+        var now = DateTime.UtcNow;
+
+        var record = await db.ShipperActivationTokens.AsNoTracking()
+            .Include(t => t.Shipper)
+                .ThenInclude(s => s.User)
+            .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+
+        var validationError = CheckTokenUsable(record, now);
+        if (validationError is not null)
+            return BadRequest(new { message = validationError });
+
+        return Ok(new
+        {
+            record!.Shipper.ShipperCode,
+            record.Shipper.User.FullName,
+            record.Shipper.User.Email,
+            record.ExpiresAtUtc
+        });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [HttpPost("activate")]
+    public async Task<ActionResult> ActivateAccount(ActivateShipperRequest request, CancellationToken cancellationToken)
+    {
+        var tokenHash = HashToken(request.Token.Trim());
+        var now = DateTime.UtcNow;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var record = await db.ShipperActivationTokens
+            .Include(t => t.Shipper)
+                .ThenInclude(s => s.User)
+            .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+
+        var validationError = CheckTokenUsable(record, now);
+        if (validationError is not null)
+            return BadRequest(new { message = validationError });
+
+        record!.Shipper.User.PasswordHash = passwordHasher.HashPassword(record.Shipper.User, request.NewPassword);
+        record.Shipper.User.UpdatedAtUtc = now;
+        record.UsedAtUtc = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
+        {
+            message = "Kích hoạt tài khoản thành công! Mã QR đã tự vô hiệu hóa.",
+            email = record.Shipper.User.Email
+        });
+    }
+
+    private static string HashToken(string rawToken) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
+
+    private static string? CheckTokenUsable(ShipperActivationToken? record, DateTime now)
+    {
+        if (record is null)
+            return "Mã QR không tồn tại hoặc không hợp lệ.";
+        if (record.UsedAtUtc is not null)
+            return "Mã QR này đã được sử dụng và đã hết hạn. Vui lòng xin quản lý cấp mã mới.";
+        if (record.RevokedAtUtc is not null)
+            return "Mã QR này đã bị hủy do quản lý đã cấp mã mới.";
+        if (record.ExpiresAtUtc <= now)
+            return "Mã QR này đã hết hạn 24 giờ. Vui lòng xin quản lý cấp mã mới.";
+        if (!record.Shipper.User.IsActive)
+            return "Tài khoản shipper đang bị khóa.";
+        return null;
     }
 }
