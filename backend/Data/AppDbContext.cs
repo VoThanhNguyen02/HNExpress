@@ -35,6 +35,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
     public DbSet<OrderRoute> OrderRoutes => Set<OrderRoute>();
+
+    public DbSet<CodReconciliation> CodReconciliations => Set<CodReconciliation>();
+
+    public DbSet<CodReconciliationItem> CodReconciliationItems => Set<CodReconciliationItem>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -480,6 +484,54 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(x => x.Warehouse)
                 .WithMany()
                 .HasForeignKey(x => x.WarehouseId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CodReconciliation>(entity =>
+        {
+            entity.ToTable("cod_reconciliations");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.ReconciliationCode).HasColumnName("reconciliation_code").HasMaxLength(50);
+            entity.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(x => x.ReconciliationType).HasColumnName("reconciliation_type").HasMaxLength(40);
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(30);
+            entity.Property(x => x.TotalAmount).HasColumnName("total_amount").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.TotalOrders).HasColumnName("total_orders");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+            entity.Property(x => x.ConfirmedAtUtc).HasColumnName("confirmed_at_utc");
+
+            entity.HasIndex(x => x.ReconciliationCode).IsUnique();
+
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CodReconciliationItem>(entity =>
+        {
+            entity.ToTable("cod_reconciliation_items");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.ReconciliationId).HasColumnName("reconciliation_id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.CodAmount).HasColumnName("cod_amount").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.ItemStatus).HasColumnName("item_status").HasMaxLength(30);
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasIndex(x => new { x.ReconciliationId, x.OrderId }).IsUnique();
+
+            entity.HasOne(x => x.Reconciliation)
+                .WithMany(r => r.Items)
+                .HasForeignKey(x => x.ReconciliationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
