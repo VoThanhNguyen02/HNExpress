@@ -267,6 +267,30 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
 
       {actionError && <p role="alert">{actionError}</p>}
 
+      {data.routes && data.routes.length > 0 && (
+        <article className="panel" style={{ marginBottom: 16 }}>
+          <h3>Tuyến trung chuyển qua kho</h3>
+          <ul className="order-timeline">
+            {data.routes.map((route) => (
+              <li key={route.id}>
+                <div className="timeline-meta">
+                  <strong>
+                    Chặng {route.sequenceNumber}: {route.warehouseCode} — {route.warehouseName}
+                  </strong>
+                  <span className={`status-badge ${route.routeStatus === 'ARRIVED' ? 'status-AT_ORIGIN_WAREHOUSE' : 'status-IN_TRANSIT'}`}>
+                    {route.routeStatus === 'ARRIVED' ? 'Đang tại kho' : 'Đã rời kho'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b' }}>
+                  Nhập kho: {formatUtc(route.arrivedAtUtc)}
+                  {route.departedAtUtc && ` · Xuất kho: ${formatUtc(route.departedAtUtc)}`}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </article>
+      )}
+
       <article className="panel">
         <h3>Hành trình đơn hàng</h3>
         <ul className="order-timeline">

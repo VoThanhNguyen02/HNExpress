@@ -31,6 +31,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CodTransaction> CodTransactions => Set<CodTransaction>();
 
     public DbSet<ShipperActivationToken> ShipperActivationTokens => Set<ShipperActivationToken>();
+
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+
+    public DbSet<OrderRoute> OrderRoutes => Set<OrderRoute>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -430,6 +434,53 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(x => x.CreatedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Warehouse>(entity =>
+        {
+            entity.ToTable("warehouses");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.Code).HasColumnName("code").HasMaxLength(30);
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(180);
+            entity.Property(x => x.WarehouseType).HasColumnName("warehouse_type").HasMaxLength(40);
+            entity.Property(x => x.Province).HasColumnName("province").HasMaxLength(100);
+            entity.Property(x => x.District).HasColumnName("district").HasMaxLength(100);
+            entity.Property(x => x.Ward).HasColumnName("ward").HasMaxLength(100);
+            entity.Property(x => x.AddressLine).HasColumnName("address_line").HasMaxLength(300);
+            entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(20);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasIndex(x => x.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<OrderRoute>(entity =>
+        {
+            entity.ToTable("order_routes");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.WarehouseId).HasColumnName("warehouse_id");
+            entity.Property(x => x.SequenceNumber).HasColumnName("sequence_number");
+            entity.Property(x => x.RouteStatus).HasColumnName("route_status").HasMaxLength(30);
+            entity.Property(x => x.ExpectedArrivalAtUtc).HasColumnName("expected_arrival_at_utc");
+            entity.Property(x => x.ArrivedAtUtc).HasColumnName("arrived_at_utc");
+            entity.Property(x => x.DepartedAtUtc).HasColumnName("departed_at_utc");
+
+            entity.HasIndex(x => new { x.OrderId, x.SequenceNumber }).IsUnique();
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Warehouse)
+                .WithMany()
+                .HasForeignKey(x => x.WarehouseId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 

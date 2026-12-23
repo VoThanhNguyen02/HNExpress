@@ -157,7 +157,23 @@ public class OrdersController(AppDbContext db) : ControllerBase
             latestAssignment.AssignedAtUtc
         };
 
-        return Ok(new { order, assignedShipper });
+        var routes = await db.OrderRoutes.AsNoTracking()
+            .Where(r => r.OrderId == id)
+            .OrderBy(r => r.SequenceNumber)
+            .Select(r => new
+            {
+                r.Id,
+                r.SequenceNumber,
+                r.RouteStatus,
+                r.ArrivedAtUtc,
+                r.DepartedAtUtc,
+                WarehouseCode = r.Warehouse.Code,
+                WarehouseName = r.Warehouse.Name,
+                WarehouseType = r.Warehouse.WarehouseType
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new { order, assignedShipper, routes });
 
     }
 

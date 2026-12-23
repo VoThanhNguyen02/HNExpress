@@ -78,7 +78,7 @@ function App() {
     }
     if (currentPage === 'dispatch') return <DispatchPage />
     if (currentPage === 'shippers') return <ShippersPage />
-    if (currentPage === 'warehouses') return <WarehousesPage />
+    if (currentPage === 'warehouses') return <WarehousesPage user={session?.user} />
     if (currentPage === 'customers') return <CustomersPage />
     if (currentPage === 'cod') return <CodPage />
     if (currentPage === 'reports') return <ReportsPage />
