@@ -11,6 +11,8 @@ function RegisterPage({ onBackToLogin }) {
     confirmPassword: '',
   })
 
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -30,16 +32,36 @@ function RegisterPage({ onBackToLogin }) {
     setError('')
     setSuccess('')
 
+    if (!form.fullName.trim()) {
+      setError('Vui lòng nhập họ và tên.')
+      return
+    }
+
+    if (!form.email.trim()) {
+      setError('Vui lòng nhập email.')
+      return
+    }
+
+    if (!/^0\d{9}$/.test(form.phone.trim())) {
+      setError('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.')
+      return
+    }
+
+    if (form.password.length < 8) {
+      setError('Mật khẩu phải có ít nhất 8 ký tự.')
+      return
+    }
+
     if (form.password !== form.confirmPassword) {
-      setError('Mật khẩu không khớp.')
+      setError('Mật khẩu xác nhận không khớp.')
       return
     }
 
     try {
       setLoading(true)
 
-      const result = await register(form)
-      setSuccess(result.message || 'Đăng ký tài khoản thành công.')
+      await register(form)
+      setSuccess('Đăng ký tài khoản thành công. Bạn có thể đăng nhập ngay.')
       setForm({
         fullName: '',
         email: '',
@@ -124,28 +146,46 @@ function RegisterPage({ onBackToLogin }) {
 
             <label className="login-field">
               <span>Mật khẩu</span>
-              <input
-                type="password"
-                name="password"
-                value={form.password}
-                onChange={handleChange}
-                placeholder="Tối thiểu 8 ký tự"
-                minLength={8}
-                required
-              />
+              <div className="password-wrap">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  value={form.password}
+                  onChange={handleChange}
+                  placeholder="Tối thiểu 8 ký tự"
+                  minLength={8}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? 'Ẩn' : 'Hiện'}
+                </button>
+              </div>
             </label>
 
             <label className="login-field">
               <span>Xác nhận mật khẩu</span>
-              <input
-                type="password"
-                name="confirmPassword"
-                value={form.confirmPassword}
-                onChange={handleChange}
-                placeholder="Nhập lại mật khẩu"
-                minLength={8}
-                required
-              />
+              <div className="password-wrap">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  name="confirmPassword"
+                  value={form.confirmPassword}
+                  onChange={handleChange}
+                  placeholder="Nhập lại mật khẩu"
+                  minLength={8}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                >
+                  {showConfirmPassword ? 'Ẩn' : 'Hiện'}
+                </button>
+              </div>
             </label>
 
             {error && (

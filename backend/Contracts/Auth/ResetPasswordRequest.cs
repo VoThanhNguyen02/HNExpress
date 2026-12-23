@@ -4,30 +4,29 @@ namespace HNExpress.Api.Contracts.Auth;
 
 public class ResetPasswordRequest
 {
-    [Required(ErrorMessage = "Email is required.")]
-    [EmailAddress(ErrorMessage = "Invalid email address.")]
+    [Required(ErrorMessage = "Vui lòng nhập email.")]
+    [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Verification code is required.")]
+    [Required(ErrorMessage = "Vui lòng nhập mã xác minh.")]
     [RegularExpression(
         @"^\d{6}$",
-        ErrorMessage = "Verification code must contain 6 digits."
+        ErrorMessage = "Mã xác minh phải gồm đúng 6 chữ số."
     )]
     public string Code { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "New password is required.")]
+    [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới.")]
     [StringLength(
         100,
         MinimumLength = 8,
-        ErrorMessage =
-            "New password must be between 8 and 100 characters."
+        ErrorMessage = "Mật khẩu mới phải từ 8 đến 100 ký tự."
     )]
     public string NewPassword { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Please confirm your password.")]
+    [Required(ErrorMessage = "Vui lòng xác nhận mật khẩu.")]
     [Compare(
         nameof(NewPassword),
-        ErrorMessage = "Passwords do not match."
+        ErrorMessage = "Mật khẩu xác nhận không khớp."
     )]
     public string ConfirmPassword { get; set; } = string.Empty;
 }

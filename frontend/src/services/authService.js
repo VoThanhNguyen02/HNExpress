@@ -36,9 +36,12 @@ export async function login({ email, password, remember }) {
     }),
   })
 
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
     throw new Error(data.message || 'Email hoặc mật khẩu không chính xác.')
   }
 
@@ -90,9 +93,12 @@ export async function register({
     }),
   })
 
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
     const validationMessage = data.errors
       ? Object.values(data.errors).flat().join(' ')
       : null
@@ -115,9 +121,12 @@ export async function forgotPassword(email) {
     }),
   })
 
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
     const validationMessage = data.errors
       ? Object.values(data.errors).flat().join(' ')
       : null
@@ -148,9 +157,12 @@ export async function verifyResetCode({ email, code }) {
     }),
   })
 
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
     const validationMessage = data.errors
       ? Object.values(data.errors).flat().join(' ')
       : null
@@ -184,9 +196,12 @@ export async function resetPassword({
     }),
   })
 
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
     const validationMessage = data.errors
       ? Object.values(data.errors).flat().join(' ')
       : null

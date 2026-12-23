@@ -1,47 +1,34 @@
 using System.ComponentModel.DataAnnotations;
 
-
 namespace HNExpress.Api.Contracts.Auth;
 
 public class RegisterRequest
 {
-
-
-    [Required(ErrorMessage = "Full Name is required.")]
-    [StringLength(120, ErrorMessage = "Full Name cannot exceed 120 characters.")]
+    [Required(ErrorMessage = "Vui lòng nhập họ và tên.")]
+    [StringLength(120, ErrorMessage = "Họ và tên không được vượt quá 120 ký tự.")]
     public string FullName { get; set; } = string.Empty;
 
-
-
-    [Required(ErrorMessage = "Email is required.")]
-    [EmailAddress(ErrorMessage = "Invalid email address.")]
-    [StringLength(180, ErrorMessage = "Email cannot exceed 180 characters.")]
+    [Required(ErrorMessage = "Vui lòng nhập email.")]
+    [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
+    [StringLength(180, ErrorMessage = "Email không được vượt quá 180 ký tự.")]
     public string Email { get; set; } = string.Empty;
 
-
-
-    [Required(ErrorMessage = "Phone number is required.")]
+    [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
     [RegularExpression(
-     @"^0\d{9}$",
-     ErrorMessage = "Phone number must contain 10 digits and start with 0."
- )]
+        @"^0\d{9}$",
+        ErrorMessage = "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0."
+    )]
     public string Phone { get; set; } = string.Empty;
 
-
-
-    [Required(ErrorMessage = "Password is required.")]
+    [Required(ErrorMessage = "Vui lòng nhập mật khẩu.")]
     [StringLength(
-    100,
-    MinimumLength = 8,
-    ErrorMessage = "Password must be between 8 and 100 characters."
-)]
+        100,
+        MinimumLength = 8,
+        ErrorMessage = "Mật khẩu phải từ 8 đến 100 ký tự."
+    )]
     public string Password { get; set; } = string.Empty;
 
-
-
-    [Required(ErrorMessage = "Please confirm your password.")]
-    [Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
+    [Required(ErrorMessage = "Vui lòng xác nhận mật khẩu.")]
+    [Compare(nameof(Password), ErrorMessage = "Mật khẩu xác nhận không khớp.")]
     public string ConfirmPassword { get; set; } = string.Empty;
-
-
 }
