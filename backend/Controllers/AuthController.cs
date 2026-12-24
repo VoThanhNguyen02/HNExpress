@@ -117,22 +117,11 @@ public class AuthController(
 
         if (!string.IsNullOrWhiteSpace(smtpHost))
         {
-            var smtpFrom = configuration["Smtp:From"]?.Trim()
-                ?? throw new InvalidOperationException("Smtp:From is required.");
-            var smtpUsername = configuration["Smtp:Username"]?.Trim();
-            using var smtp = new SmtpClient(smtpHost.Trim(), configuration.GetValue("Smtp:Port", 587))
-            {
-                EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
-                Credentials = new NetworkCredential(smtpUsername, configuration["Smtp:Password"])
-            };
-            using var mail = new MailMessage(
-                smtpFrom,
-                user.Email, "HN Express - Password reset", $"Your verification code is {code}. It expires in 10 minutes.");
-            mail.From = new MailAddress(
-                smtpFrom,
-                "HN Express"
+            await SendEmailAsync(
+                user.Email,
+                "HN Express - Password reset",
+                $"Your verification code is {code}. It expires in 10 minutes."
             );
-            await smtp.SendMailAsync(mail);
         }
         else if (environment.IsDevelopment())
         {
@@ -609,27 +598,61 @@ public class AuthController(
         var smtpHost = configuration["Smtp:Host"];
         if (!string.IsNullOrWhiteSpace(smtpHost))
         {
-            var smtpFrom = configuration["Smtp:From"]?.Trim()
-                ?? throw new InvalidOperationException("Smtp:From is required.");
-            var smtpUsername = configuration["Smtp:Username"]?.Trim();
-            using var smtp = new SmtpClient(smtpHost.Trim(), configuration.GetValue("Smtp:Port", 587))
+            try
             {
-                EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
-                Credentials = new NetworkCredential(smtpUsername, configuration["Smtp:Password"])
-            };
-            using var mail = new MailMessage(
-                smtpFrom,
-                toEmail,
-                "HN Express - Xác minh đăng ký tài khoản",
-                $"Mã xác minh đăng ký tài khoản HN Express của bạn là: {code}. Mã có hiệu lực trong 10 phút."
-            );
-            mail.From = new MailAddress(smtpFrom, "HN Express");
-            await smtp.SendMailAsync(mail);
+                await SendEmailAsync(
+                    toEmail,
+                    "HN Express - Xac minh dang ky tai khoan",
+                    $"Ma xac minh dang ky tai khoan HN Express cua ban la: {code}. Ma co hieu luc trong 10 phut."
+                );
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "SMTP failed while sending verification email to {Email}.", toEmail);
+                if (environment.IsDevelopment())
+                {
+                    logger.LogInformation("Fallback Dev OTP for {Email}: {Code}", toEmail, code);
+                    return;
+                }
+                throw;
+            }
         }
         else if (environment.IsDevelopment())
         {
             logger.LogInformation("Email verification code for {Email}: {Code}", toEmail, code);
         }
+    }
+
+    private async Task SendEmailAsync(string toEmail, string subject, string body)
+    {
+        var smtpHost = configuration["Smtp:Host"]!.Trim();
+        var smtpFrom = configuration["Smtp:From"]?.Trim()
+            ?? throw new InvalidOperationException("Smtp:From is required.");
+        var smtpUsername = configuration["Smtp:Username"]?.Trim();
+        var smtpPassword = configuration["Smtp:Password"];
+
+        using var smtp = new SmtpClient(smtpHost, configuration.GetValue("Smtp:Port", 587))
+        {
+            DeliveryMethod = SmtpDeliveryMethod.Network,
+            UseDefaultCredentials = false,
+            EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
+            Credentials = new NetworkCredential(smtpUsername, smtpPassword),
+            Timeout = 15000
+        };
+
+        using var mail = new MailMessage
+        {
+            From = new MailAddress(smtpFrom, "HN Express", Encoding.UTF8),
+            Subject = subject,
+            Body = body,
+            SubjectEncoding = Encoding.UTF8,
+            BodyEncoding = Encoding.UTF8,
+            HeadersEncoding = Encoding.UTF8,
+            IsBodyHtml = false
+        };
+        mail.To.Add(toEmail);
+
+        await smtp.SendMailAsync(mail);
     }
 
     private string CreateToken(User user, IEnumerable<string> roles)
