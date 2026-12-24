@@ -39,6 +39,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CodReconciliation> CodReconciliations => Set<CodReconciliation>();
 
     public DbSet<CodReconciliationItem> CodReconciliationItems => Set<CodReconciliationItem>();
+
+    public DbSet<EmailVerificationCode> EmailVerificationCodes => Set<EmailVerificationCode>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -533,6 +535,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(x => x.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EmailVerificationCode>(entity =>
+        {
+            entity.ToTable("email_verification_codes");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.CodeHash).HasColumnName("code_hash").HasMaxLength(500).IsRequired();
+            entity.Property(x => x.ExpiresAtUtc).HasColumnName("expires_at_utc");
+            entity.Property(x => x.UsedAtUtc).HasColumnName("used_at_utc");
+            entity.Property(x => x.FailedAttempts).HasColumnName("failed_attempts").HasColumnType("tinyint unsigned");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+
+            entity.HasIndex(x => new { x.UserId, x.CreatedAtUtc })
+                .HasDatabaseName("ix_email_verification_codes_user_created");
+
+            entity.HasIndex(x => x.ExpiresAtUtc)
+                .HasDatabaseName("ix_email_verification_codes_expiry");
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

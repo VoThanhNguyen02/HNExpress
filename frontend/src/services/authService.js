@@ -87,7 +87,7 @@ export async function register({
     body: JSON.stringify({
       fullName: fullName.trim(),
       email: email.trim(),
-      phone: phone.trim(),
+      phone: phone?.trim() || null,
       password,
       confirmPassword,
     }),
@@ -107,6 +107,57 @@ export async function register({
       data.message || validationMessage || 'Không thể đăng ký tài khoản.',
     )
   }
+  return data
+}
+
+export async function verifyEmail({ email, code }) {
+  const response = await fetch(`${API_URL}/api/auth/verify-email`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: email.trim(),
+      code: code.trim(),
+    }),
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
+    const validationMessage = data.errors
+      ? Object.values(data.errors).flat().join(' ')
+      : null
+
+    throw new Error(
+      data.message || validationMessage || 'Mã xác minh không hợp lệ hoặc đã hết hạn.',
+    )
+  }
+
+  return data
+}
+
+export async function resendVerification(email) {
+  const response = await fetch(`${API_URL}/api/auth/resend-verification`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email: email.trim() }),
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút.')
+    }
+    throw new Error(data.message || 'Không thể gửi lại mã xác minh.')
+  }
+
   return data
 }
 

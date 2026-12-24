@@ -117,18 +117,21 @@ public class AuthController(
 
         if (!string.IsNullOrWhiteSpace(smtpHost))
         {
-            using var smtp = new SmtpClient(smtpHost, configuration.GetValue("Smtp:Port", 587))
+            var smtpFrom = configuration["Smtp:From"]?.Trim()
+                ?? throw new InvalidOperationException("Smtp:From is required.");
+            var smtpUsername = configuration["Smtp:Username"]?.Trim();
+            using var smtp = new SmtpClient(smtpHost.Trim(), configuration.GetValue("Smtp:Port", 587))
             {
                 EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
-                Credentials = new NetworkCredential(configuration["Smtp:Username"], configuration["Smtp:Password"])
+                Credentials = new NetworkCredential(smtpUsername, configuration["Smtp:Password"])
             };
             using var mail = new MailMessage(
-                configuration["Smtp:From"] ?? throw new InvalidOperationException("Smtp:From is required."),
+                smtpFrom,
                 user.Email, "HN Express - Password reset", $"Your verification code is {code}. It expires in 10 minutes.");
             mail.From = new MailAddress(
-configuration["Smtp:From"]!,
-"HN Express"
-);
+                smtpFrom,
+                "HN Express"
+            );
             await smtp.SendMailAsync(mail);
         }
         else if (environment.IsDevelopment())
@@ -413,94 +416,220 @@ configuration["Smtp:From"]!,
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
-        var normalizedEmail = request.Email
-    .Trim()
-    .ToLowerInvariant();
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var normalizedPhone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        var smtpHost = configuration["Smtp:Host"];
 
-        var emailExists = await db.Users.AnyAsync(
-            user => user.Email == normalizedEmail
-        );
-
-        if (emailExists)
-        {
-            return Conflict(new
-            {
-                message = "Email already exists."
-            });
-        }
-
-
-        var normalizedPhone = request.Phone.Trim();
-
-        var phoneExists = await db.Users.AnyAsync(
-            user => user.Phone == normalizedPhone
-        );
-
-        if (phoneExists)
-        {
-            return Conflict(new
-            {
-                message = "Phone Number already exists."
-            });
-        }
+        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+            return StatusCode(503, new { message = "Dịch vụ gửi email chưa được cấu hình." });
 
         var customerRole = await db.Roles.SingleOrDefaultAsync(
-        role => role.Code == "CUSTOMER" && role.IsActive
-            );
+            role => role.Code == "CUSTOMER" && role.IsActive
+        );
 
         if (customerRole is null)
-        {
-            return StatusCode(500, new
-            {
-                message = "Customer role is not configured."
-            });
-        }
-
+            return StatusCode(500, new { message = "Chưa cấu hình vai trò CUSTOMER." });
 
         var now = DateTime.UtcNow;
+        var existingUser = await db.Users.SingleOrDefaultAsync(user => user.Email == normalizedEmail);
 
-        var user = new User
+        if (existingUser is not null && existingUser.IsActive)
+            return Conflict(new { message = "Email này đã được đăng ký." });
+
+        if (normalizedPhone is not null)
         {
-            FullName = request.FullName.Trim(),
-            Email = normalizedEmail,
-            Phone = normalizedPhone,
-            PasswordHash = string.Empty,
-            IsActive = true,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
-        user.PasswordHash = passwordHasher.HashPassword(
-            user,
-             request.Password
-             );
+            var phoneTaken = await db.Users.AnyAsync(
+                user => user.Phone == normalizedPhone && (existingUser == null || user.Id != existingUser.Id)
+            );
+            if (phoneTaken)
+                return Conflict(new { message = "Số điện thoại này đã được sử dụng." });
+        }
 
-        var userRole = new UserRole
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        User user;
+        if (existingUser is null)
         {
-            User = user,
-            Role = customerRole,
-            AssignedByUserId = null,
-            AssignedAtUtc = now
-        };
+            user = new User
+            {
+                FullName = request.FullName.Trim(),
+                Email = normalizedEmail,
+                Phone = normalizedPhone,
+                PasswordHash = string.Empty,
+                IsActive = false,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+            user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
 
-        db.Users.Add(user);
-        db.UserRoles.Add(userRole);
+            db.Users.Add(user);
+            db.UserRoles.Add(new UserRole
+            {
+                User = user,
+                Role = customerRole,
+                AssignedByUserId = null,
+                AssignedAtUtc = now
+            });
+            await db.SaveChangesAsync();
+        }
+        else
+        {
+            user = existingUser;
+            user.FullName = request.FullName.Trim();
+            user.Phone = normalizedPhone;
+            user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+            user.UpdatedAtUtc = now;
 
-        await db.SaveChangesAsync();
+            var oldCodes = await db.EmailVerificationCodes
+                .Where(c => c.UserId == user.Id && c.UsedAtUtc == null && c.ExpiresAtUtc > now)
+                .ToListAsync();
+            foreach (var oldCode in oldCodes)
+                oldCode.ExpiresAtUtc = now;
+        }
+
+        var code = await CreateAndSendVerificationCodeAsync(user, now);
+        await transaction.CommitAsync();
+
+        await SendVerificationEmailOrLogAsync(user.Email, code);
 
         return StatusCode(201, new
         {
-            message = "Account registered successfully.",
-            user = new
-            {
-                user.Id,
-                user.FullName,
-                user.Email,
-                user.Phone
-            },
-            role = customerRole.Code
+            message = "Đã gửi mã xác minh 6 chữ số tới email của bạn.",
+            email = user.Email,
+            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            expiresInMinutes = 10
         });
+    }
 
+    [AllowAnonymous]
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail(VerifyEmailRequest request)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var now = DateTime.UtcNow;
 
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalizedEmail);
+        if (user is null)
+            return BadRequest(new { message = "Mã xác minh không hợp lệ hoặc đã hết hạn." });
+
+        if (user.IsActive)
+            return Ok(new { message = "Email đã được xác minh trước đó. Bạn có thể đăng nhập ngay." });
+
+        var record = await db.EmailVerificationCodes
+            .Where(c => c.UserId == user.Id && c.UsedAtUtc == null && c.ExpiresAtUtc > now)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .FirstOrDefaultAsync();
+
+        if (record is null || record.FailedAttempts >= 5)
+            return BadRequest(new { message = "Mã xác minh không hợp lệ hoặc đã hết hạn." });
+
+        var verifyResult = passwordHasher.VerifyHashedPassword(user, record.CodeHash, request.Code.Trim());
+        if (verifyResult == PasswordVerificationResult.Failed)
+        {
+            record.FailedAttempts += 1;
+            if (record.FailedAttempts >= 5)
+                record.ExpiresAtUtc = now;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return BadRequest(new { message = "Mã xác minh không chính xác." });
+        }
+
+        record.UsedAtUtc = now;
+        user.IsActive = true;
+        user.UpdatedAtUtc = now;
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return Ok(new
+        {
+            message = "Xác minh email thành công! Bạn có thể đăng nhập ngay."
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("resend-verification")]
+    public async Task<IActionResult> ResendVerification(ResendVerificationRequest request)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var smtpHost = configuration["Smtp:Host"];
+
+        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+            return StatusCode(503, new { message = "Dịch vụ gửi email chưa được cấu hình." });
+
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsActive);
+        if (user is null)
+            return Ok(new
+            {
+                message = "Nếu tài khoản chưa xác minh tồn tại, mã mới đã được gửi tới email.",
+                deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email"
+            });
+
+        var now = DateTime.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        var oldCodes = await db.EmailVerificationCodes
+            .Where(c => c.UserId == user.Id && c.UsedAtUtc == null && c.ExpiresAtUtc > now)
+            .ToListAsync();
+        foreach (var oldCode in oldCodes)
+            oldCode.ExpiresAtUtc = now;
+
+        var code = await CreateAndSendVerificationCodeAsync(user, now);
+        await transaction.CommitAsync();
+
+        await SendVerificationEmailOrLogAsync(user.Email, code);
+
+        return Ok(new
+        {
+            message = "Đã gửi lại mã xác minh 6 chữ số tới email của bạn.",
+            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            expiresInMinutes = 10
+        });
+    }
+
+    private async Task<string> CreateAndSendVerificationCodeAsync(User user, DateTime now)
+    {
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        db.EmailVerificationCodes.Add(new EmailVerificationCode
+        {
+            UserId = user.Id,
+            CodeHash = passwordHasher.HashPassword(user, code),
+            ExpiresAtUtc = now.AddMinutes(10),
+            UsedAtUtc = null,
+            FailedAttempts = 0,
+            CreatedAtUtc = now
+        });
+        await db.SaveChangesAsync();
+        return code;
+    }
+
+    private async Task SendVerificationEmailOrLogAsync(string toEmail, string code)
+    {
+        var smtpHost = configuration["Smtp:Host"];
+        if (!string.IsNullOrWhiteSpace(smtpHost))
+        {
+            var smtpFrom = configuration["Smtp:From"]?.Trim()
+                ?? throw new InvalidOperationException("Smtp:From is required.");
+            var smtpUsername = configuration["Smtp:Username"]?.Trim();
+            using var smtp = new SmtpClient(smtpHost.Trim(), configuration.GetValue("Smtp:Port", 587))
+            {
+                EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
+                Credentials = new NetworkCredential(smtpUsername, configuration["Smtp:Password"])
+            };
+            using var mail = new MailMessage(
+                smtpFrom,
+                toEmail,
+                "HN Express - Xác minh đăng ký tài khoản",
+                $"Mã xác minh đăng ký tài khoản HN Express của bạn là: {code}. Mã có hiệu lực trong 10 phút."
+            );
+            mail.From = new MailAddress(smtpFrom, "HN Express");
+            await smtp.SendMailAsync(mail);
+        }
+        else if (environment.IsDevelopment())
+        {
+            logger.LogInformation("Email verification code for {Email}: {Code}", toEmail, code);
+        }
     }
 
     private string CreateToken(User user, IEnumerable<string> roles)

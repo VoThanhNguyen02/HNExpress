@@ -13,12 +13,8 @@ public class RegisterRequest
     [StringLength(180, ErrorMessage = "Email không được vượt quá 180 ký tự.")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
-    [RegularExpression(
-        @"^0\d{9}$",
-        ErrorMessage = "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0."
-    )]
-    public string Phone { get; set; } = string.Empty;
+    [StringLength(20, ErrorMessage = "Số điện thoại không được vượt quá 20 ký tự.")]
+    public string? Phone { get; set; }
 
     [Required(ErrorMessage = "Vui lòng nhập mật khẩu.")]
     [StringLength(
