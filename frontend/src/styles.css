@@ -2245,16 +2245,79 @@ button {
 }
 .register-card {
   width: min(500px, 100%);
-  padding: 24px 0;
+  padding: 28px 0;
 }
 
 .register-card .login-heading {
-  margin: 28px 0 22px;
+  margin: 22px 0 18px;
+}
+
+.auth-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-steps li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.auth-steps li b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 10px;
+}
+
+.auth-steps li.active {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.auth-steps li.active b {
+  background: #2563eb;
+  color: #fff;
+}
+
+.auth-steps li.done {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.auth-steps li.done b {
+  background: #16a34a;
+  color: #fff;
 }
 
 .register-card .login-form {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px;
+  gap: 14px;
+}
+
+.register-card .login-form.auth-form-single {
+  grid-template-columns: 1fr;
 }
 
 .register-card .login-field:nth-child(1),
@@ -2263,31 +2326,43 @@ button {
   grid-column: 1 / -1;
 }
 
-.register-card .login-field > input {
+.register-card .login-field input {
   width: 100%;
-  min-height: 47px;
+  min-height: 48px;
   padding: 0 14px;
   border: 1px solid #dfe5ee;
-  border-radius: 10px;
+  border-radius: 12px;
   outline: none;
   color: #17233c;
   background: #fbfcfe;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease,
     background 0.15s ease;
 }
 
-.register-card .login-field > input::placeholder {
-  color: #a3adbd;
+.register-card .login-field input::placeholder {
+  color: #94a3b8;
+  font-size: 13px;
 }
 
-.register-card .login-field > input:focus {
-  border-color: #73a0ff;
+.register-card .login-field input:focus {
+  border-color: #3b82f6;
   background: #fff;
-  box-shadow: 0 0 0 4px #2563eb12;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+}
+
+.register-card .login-field .otp-input {
+  min-height: 56px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.4em;
+  padding-left: calc(14px + 0.4em);
+  color: #1d4ed8;
+  background: #f8fbff;
 }
 
 .register-card .login-error,
@@ -2296,24 +2371,40 @@ button {
   grid-column: 1 / -1;
 }
 
+.register-card .login-submit {
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .register-success {
-  margin: -4px 0 0;
-  padding: 10px 12px;
+  margin: 0;
+  padding: 11px 14px;
   border: 1px solid #b9ecd2;
-  border-radius: 8px;
+  border-radius: 10px;
   color: #087443;
   background: #effbf5;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.auth-action-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .register-switch {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 20px;
-  color: #77859a;
-  font-size: 12px;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .register-switch button {
@@ -2330,13 +2421,21 @@ button {
   text-decoration: underline;
 }
 
-@media (max-width: 540px) {
+@media (max-width: 560px) {
   .register-card .login-form {
     grid-template-columns: 1fr;
   }
 
   .register-card .login-field {
     grid-column: 1 / -1;
+  }
+
+  .auth-action-row {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-steps li span {
+    display: none;
   }
 }
 @keyframes login-spin {
@@ -2352,26 +2451,36 @@ button {
     display: none;
   }
   .login-panel {
-    min-height: 100vh;
-    padding: 32px 22px;
+    min-height: 100dvh;
+    padding: 28px 18px;
+    background: #f3f6fb;
   }
   .login-card {
-    width: min(440px, 100%);
+    width: min(460px, 100%);
+    padding: 28px 22px;
+    border: 1px solid #e6ebf3;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
   }
 }
 @media (max-width: 480px) {
   .login-panel {
     place-items: start center;
-    padding-top: 38px;
+    padding: 20px 14px 32px;
+  }
+  .login-card {
+    padding: 22px 18px;
+    border-radius: 16px;
   }
   .login-brand {
-    width: 185px;
+    width: 170px;
   }
   .login-heading {
-    margin: 38px 0 25px;
+    margin: 22px 0 18px;
   }
   .login-heading h2 {
-    font-size: 25px;
+    font-size: 23px;
   }
   .login-options {
     align-items: flex-start;
@@ -2386,9 +2495,9 @@ button {
 
 .forgot-verification {
   grid-column: 1 / -1;
-  padding: 14px;
+  padding: 14px 16px;
   border: 1px solid #dce7f7;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #f6f9ff;
 }
 
@@ -2399,20 +2508,35 @@ button {
 }
 
 .forgot-verification p {
-  margin: 7px 0 0;
-  color: #7c899d;
-  font-size: 11px;
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .forgot-back-button {
   grid-column: 1 / -1;
-  padding: 10px;
-  border: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #dbe4f0;
+  border-radius: 10px;
   color: #2563eb;
-  background: transparent;
-  font-size: 11px;
-  font-weight: 700;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.forgot-back-button:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.forgot-back-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 .shipment-modal-overlay {
   position: fixed;
@@ -2540,19 +2664,25 @@ button {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
 }
 .password-wrap input {
   width: 100%;
-  padding-right: 56px;
+  padding-right: 60px !important;
 }
 .password-toggle {
   position: absolute;
-  right: 10px;
+  right: 8px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: #2563eb;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  padding: 4px;
+  padding: 6px 8px;
+  transition: background 0.15s ease;
+}
+.password-toggle:hover {
+  background: #eff6ff;
 }

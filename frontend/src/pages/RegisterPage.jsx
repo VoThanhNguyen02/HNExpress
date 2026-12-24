@@ -139,6 +139,21 @@ function RegisterPage({ onBackToLogin }) {
             <small>Logistics Management</small>
           </header>
 
+          <ul className="auth-steps" aria-label="Tiến trình đăng ký">
+            <li className={step === 'form' ? 'active' : 'done'}>
+              <b>{step === 'form' ? '1' : '✓'}</b>
+              <span>Thông tin</span>
+            </li>
+            <li className={step === 'verify' ? 'active' : step === 'done' ? 'done' : ''}>
+              <b>{step === 'done' ? '✓' : '2'}</b>
+              <span>Xác minh</span>
+            </li>
+            <li className={step === 'done' ? 'active' : ''}>
+              <b>3</b>
+              <span>Hoàn tất</span>
+            </li>
+          </ul>
+
           <div className="login-heading">
             <h2>
               {step === 'verify'
@@ -252,17 +267,18 @@ function RegisterPage({ onBackToLogin }) {
           )}
 
           {step === 'verify' && (
-            <form className="login-form" onSubmit={handleVerify} noValidate>
+            <form className="login-form auth-form-single" onSubmit={handleVerify} noValidate>
               <label className="login-field">
                 <span>Mã xác minh (6 chữ số)</span>
                 <input
+                  className="otp-input"
                   type="text"
                   inputMode="numeric"
                   value={code}
                   onChange={(e) =>
                     setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                   }
-                  placeholder="Nhập 6 chữ số từ Gmail"
+                  placeholder="••••••"
                   maxLength={6}
                   required
                 />
@@ -284,33 +300,35 @@ function RegisterPage({ onBackToLogin }) {
                 {loading ? 'Đang xác minh...' : 'Xác minh & kích hoạt tài khoản'}
               </button>
 
-              <button
-                className="forgot-back-button"
-                type="button"
-                disabled={loading}
-                onClick={handleResend}
-              >
-                Gửi lại mã xác minh
-              </button>
+              <div className="auth-action-row">
+                <button
+                  className="forgot-back-button"
+                  type="button"
+                  disabled={loading}
+                  onClick={handleResend}
+                >
+                  Gửi lại mã
+                </button>
 
-              <button
-                className="forgot-back-button"
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  setStep('form')
-                  setCode('')
-                  setError('')
-                  setSuccess('')
-                }}
-              >
-                Đổi email khác
-              </button>
+                <button
+                  className="forgot-back-button"
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setStep('form')
+                    setCode('')
+                    setError('')
+                    setSuccess('')
+                  }}
+                >
+                  Đổi email khác
+                </button>
+              </div>
             </form>
           )}
 
           {step === 'done' && (
-            <div className="login-form">
+            <div className="login-form auth-form-single">
               <p className="register-success" role="status">
                 {success}
               </p>

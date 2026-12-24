@@ -12,6 +12,8 @@ function ForgotPasswordPage({ onBackToLogin }) {
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -136,13 +138,28 @@ function ForgotPasswordPage({ onBackToLogin }) {
             <small>Logistics Management</small>
           </header>
 
+          <ul className="auth-steps" aria-label="Tiến trình khôi phục mật khẩu">
+            <li className={step === 'request' ? 'active' : 'done'}>
+              <b>{step === 'request' ? '1' : '✓'}</b>
+              <span>Email</span>
+            </li>
+            <li className={step === 'verify' ? 'active' : step === 'reset' || step === 'done' ? 'done' : ''}>
+              <b>{step === 'reset' || step === 'done' ? '✓' : '2'}</b>
+              <span>Xác minh</span>
+            </li>
+            <li className={step === 'reset' ? 'active' : step === 'done' ? 'done' : ''}>
+              <b>{step === 'done' ? '✓' : '3'}</b>
+              <span>Đặt lại</span>
+            </li>
+          </ul>
+
           <div className="login-heading">
             <h2>Quên mật khẩu?</h2>
             <p>Nhập email đã đăng ký để nhận mã xác minh.</p>
           </div>
 
           {step === 'request' ? (
-            <form className="login-form" onSubmit={handleRequestSubmit}>
+            <form className="login-form auth-form-single" onSubmit={handleRequestSubmit}>
               <label className="login-field">
                 <span>Email</span>
 
@@ -166,7 +183,7 @@ function ForgotPasswordPage({ onBackToLogin }) {
               </button>
             </form>
           ) : step === 'verify' ? (
-            <form className="login-form" onSubmit={handleVerifySubmit}>
+            <form className="login-form auth-form-single" onSubmit={handleVerifySubmit}>
               <div className="forgot-verification">
                 <h3>Nhập mã xác minh</h3>
                 <p>
@@ -177,16 +194,17 @@ function ForgotPasswordPage({ onBackToLogin }) {
               </div>
 
               <label className="login-field">
-                <span>Mã xác minh</span>
+                <span>Mã xác minh (6 chữ số)</span>
 
                 <input
+                  className="otp-input"
                   type="text"
                   inputMode="numeric"
                   value={code}
                   onChange={(event) =>
                     setCode(event.target.value.replace(/\D/g, '').slice(0, 6))
                   }
-                  placeholder="Nhập 6 chữ số"
+                  placeholder="••••••"
                   maxLength={6}
                   required
                 />
@@ -212,7 +230,7 @@ function ForgotPasswordPage({ onBackToLogin }) {
               </button>
             </form>
           ) : step === 'done' ? (
-            <div className="login-form">
+            <div className="login-form auth-form-single">
               <p className="register-success" role="status">
                 Đổi mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới.
               </p>
@@ -226,35 +244,53 @@ function ForgotPasswordPage({ onBackToLogin }) {
               </button>
             </div>
           ) : (
-            <form className="login-form" onSubmit={handleResetSubmit}>
+            <form className="login-form auth-form-single" onSubmit={handleResetSubmit}>
               <div className="forgot-verification">
                 <h3>Đặt lại mật khẩu mới</h3>
-                <p>Mật khẩu phải ít nhất có 8 ký tự</p>
+                <p>Mật khẩu phải có ít nhất 8 ký tự.</p>
               </div>
 
               <label className="login-field">
                 <span>Mật khẩu mới</span>
 
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Nhập mật khẩu mới"
-                  minLength={8}
-                  required
-                />
+                <div className="password-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Nhập mật khẩu mới"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? 'Ẩn' : 'Hiện'}
+                  </button>
+                </div>
               </label>
 
               <label className="login-field">
                 <span>Xác nhận mật khẩu</span>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Nhập lại mật khẩu mới"
-                  minLength={8}
-                  required
-                />
+                <div className="password-wrap">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Nhập lại mật khẩu mới"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  >
+                    {showConfirmPassword ? 'Ẩn' : 'Hiện'}
+                  </button>
+                </div>
               </label>
 
               {error && (
