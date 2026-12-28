@@ -23,6 +23,13 @@ export function onRealtimeStateChange(listener) {
 }
 
 function getHubUrl() {
+  const apiBase = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '')
+  const isLocalHost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1'
+  if (apiBase && !isLocalHost) {
+    return `${apiBase}/hubs/realtime`
+  }
   return '/hubs/realtime'
 }
 
