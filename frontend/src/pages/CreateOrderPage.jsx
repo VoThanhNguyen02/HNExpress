@@ -8,6 +8,51 @@ import {
   getWardsByProvince,
 } from '../services/LocationService.js'
 
+const PRICING = {
+  STANDARD: { base: 20000, step: 5000 },
+  EXPRESS: { base: 32000, step: 8000 },
+  SAME_DAY: { base: 48000, step: 12000 },
+}
+
+function formatVndInput(value) {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  if (!digits) return ''
+  return Number(digits).toLocaleString('vi-VN')
+}
+
+function parseVndInput(value) {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  return digits ? Number(digits) : 0
+}
+
+function calculateShippingFee({
+  weight,
+  length,
+  width,
+  height,
+  serviceType,
+  declaredValue,
+}) {
+  const realW = Math.max(0, Number(weight) || 0)
+  const l = Math.max(0, Number(length) || 0)
+  const w = Math.max(0, Number(width) || 0)
+  const h = Math.max(0, Number(height) || 0)
+  const volW = l > 0 && w > 0 && h > 0 ? (l * w * h) / 6000 : 0
+  const chargeableWeight = Math.max(realW, volW, 0.5)
+  const rule = PRICING[serviceType] || PRICING.STANDARD
+  const extraSteps = Math.max(0, Math.ceil((chargeableWeight - 0.5) / 0.5))
+  const baseFee = rule.base + extraSteps * rule.step
+  const declared = parseVndInput(declaredValue)
+  const insurance =
+    declared >= 1000000 ? Math.round((declared * 0.005) / 1000) * 1000 : 0
+  return {
+    total: baseFee + insurance,
+    baseFee,
+    insurance,
+    volWeight: Number(volW.toFixed(2)),
+    chargeableWeight: Number(chargeableWeight.toFixed(2)),
+  }
+}
 function CreateOrderPage({ onCancel }) {
   const [senderName, setSenderName] = useState('')
   const [senderPhone, setSenderPhone] = useState('')
@@ -31,6 +76,10 @@ function CreateOrderPage({ onCancel }) {
   const [codAmount, setCodAmount] = useState('0')
   const [declaredValue, setDeclaredValue] = useState('0')
   const [note, setNote] = useState('')
+  const [lengthCm, setLengthCm] = useState('')
+  const [widthCm, setWidthCm] = useState('')
+  const [heightCm, setHeightCm] = useState('')
+  const [feeEstimate, setFeeEstimate] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -48,13 +97,36 @@ function CreateOrderPage({ onCancel }) {
         }
       }
     }
-
     loadProvinces()
 
     return () => {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    apiRequest('/api/profile')
+      .then((me) => {
+        if (me.fullName) setSenderName((prev) => prev || me.fullName)
+        if (me.phone) setSenderPhone((prev) => prev || me.phone)
+        if (me.defaultAddress)
+          setSenderAddress((prev) => prev || me.defaultAddress)
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const est = calculateShippingFee({
+      weight: totalWeight,
+      length: lengthCm,
+      width: widthCm,
+      height: heightCm,
+      serviceType,
+      declaredValue,
+    })
+    setFeeEstimate(est)
+    setShippingFee(String(est.total))
+  }, [totalWeight, lengthCm, widthCm, heightCm, serviceType, declaredValue])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -77,6 +149,28 @@ function CreateOrderPage({ onCancel }) {
       return
     }
 
+    const feeNum = parseVndInput(shippingFee)
+    const codNum = parseVndInput(codAmount)
+    const declaredNum = parseVndInput(declaredValue)
+    const weightNum = Number(totalWeight) || 0
+
+    if (weightNum < 0 || weightNum > 100000) {
+      setCreateError('Trọng lượng phải từ 0 đến 100.000 kg.')
+      return
+    }
+    if (declaredNum > 1000000000) {
+      setCreateError('Giá trị khai báo tối đa 1.000.000.000 ₫ (1 tỷ).')
+      return
+    }
+    if (codNum > 1000000000) {
+      setCreateError('Tiền COD tối đa 1.000.000.000 ₫ (1 tỷ).')
+      return
+    }
+    if (feeNum > 1000000000) {
+      setCreateError('Cước phí tối đa 1.000.000.000 ₫ (1 tỷ).')
+      return
+    }
+
     setIsCreating(true)
 
     try {
@@ -95,10 +189,10 @@ function CreateOrderPage({ onCancel }) {
           serviceType,
           itemName: itemName.trim(),
           quantity: Number(quantity) || 1,
-          totalWeight: Number(totalWeight) || 0,
-          shippingFee: Number(shippingFee) || 0,
-          codAmount: Number(codAmount) || 0,
-          declaredValue: Number(declaredValue) || 0,
+          totalWeight: weightNum,
+          shippingFee: feeNum,
+          codAmount: codNum,
+          declaredValue: declaredNum,
           note: note.trim(),
         }),
       })
@@ -282,6 +376,30 @@ function CreateOrderPage({ onCancel }) {
             />
 
             <TextInput
+              label="Dài (cm, tùy chọn)"
+              name="lengthCm"
+              type="number"
+              value={lengthCm}
+              onChange={(event) => setLengthCm(event.target.value)}
+            />
+
+            <TextInput
+              label="Rộng (cm, tùy chọn)"
+              name="widthCm"
+              type="number"
+              value={widthCm}
+              onChange={(event) => setWidthCm(event.target.value)}
+            />
+
+            <TextInput
+              label="Cao (cm, tùy chọn)"
+              name="heightCm"
+              type="number"
+              value={heightCm}
+              onChange={(event) => setHeightCm(event.target.value)}
+            />
+
+            <TextInput
               label="Trọng lượng (kg)"
               name="totalWeight"
               type="number"
@@ -293,25 +411,37 @@ function CreateOrderPage({ onCancel }) {
             <TextInput
               label="Cước phí (₫)"
               name="shippingFee"
-              type="number"
-              value={shippingFee}
-              onChange={(event) => setShippingFee(event.target.value)}
+              type="text"
+              inputMode="numeric"
+              value={formatVndInput(shippingFee)}
+              onChange={(event) =>
+                setShippingFee(event.target.value.replace(/\D/g, ''))
+              }
+              placeholder="0"
             />
 
             <TextInput
               label="Tiền thu hộ COD (₫)"
               name="codAmount"
-              type="number"
-              value={codAmount}
-              onChange={(event) => setCodAmount(event.target.value)}
+              type="text"
+              inputMode="numeric"
+              value={formatVndInput(codAmount)}
+              onChange={(event) =>
+                setCodAmount(event.target.value.replace(/\D/g, ''))
+              }
+              placeholder="0"
             />
 
             <TextInput
               label="Giá trị khai báo (₫)"
               name="declaredValue"
-              type="number"
-              value={declaredValue}
-              onChange={(event) => setDeclaredValue(event.target.value)}
+              type="text"
+              inputMode="numeric"
+              value={formatVndInput(declaredValue)}
+              onChange={(event) =>
+                setDeclaredValue(event.target.value.replace(/\D/g, ''))
+              }
+              placeholder="0"
             />
 
             <TextInput
@@ -322,6 +452,28 @@ function CreateOrderPage({ onCancel }) {
               placeholder="Ví dụ: Cho xem hàng, gọi trước khi giao..."
             />
           </div>
+          {feeEstimate && (
+            <div
+              style={{
+                margin: '14px 0',
+                padding: '12px 16px',
+                borderRadius: 12,
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                color: '#1e3a8a',
+                fontSize: 13,
+              }}
+            >
+              <strong>Tạm tính cước tự động: </strong>
+              <strong>{feeEstimate.total.toLocaleString('vi-VN')} ₫</strong>
+              {' · '}Cân tính cước:{' '}
+              <strong>{feeEstimate.chargeableWeight} kg</strong>
+              {feeEstimate.volWeight > 0 &&
+                ` (quy đổi: ${feeEstimate.volWeight} kg)`}
+              {feeEstimate.insurance > 0 &&
+                ` · Bảo hiểm 0.5%: ${feeEstimate.insurance.toLocaleString('vi-VN')} ₫`}
+            </div>
+          )}
           {locationError && <p role="alert">{locationError}</p>}
           {createError && <p role="alert">{createError}</p>}
 

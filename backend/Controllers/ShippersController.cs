@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Models;
+using HNExpress.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,7 +15,10 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize(Roles = "ADMIN,DISPATCHER,WAREHOUSE_STAFF")]
 [Route("api/shippers")]
-public class ShippersController(AppDbContext db, IPasswordHasher<User> passwordHasher) : ControllerBase
+public class ShippersController(
+    AppDbContext db,
+    IPasswordHasher<User> passwordHasher,
+    RealtimeNotifier realtime) : ControllerBase
 {
     private static readonly string[] AllowedStatuses = ["OFFLINE", "AVAILABLE", "BUSY", "SUSPENDED"];
     [HttpGet]
@@ -27,10 +31,12 @@ public class ShippersController(AppDbContext db, IPasswordHasher<User> passwordH
                 s.Id,
                 s.ShipperCode,
                 s.User.FullName,
+                s.User.Email,
                 s.User.Phone,
                 s.VehicleType,
                 s.LicensePlate,
                 s.WorkingStatus,
+                HasActivated = db.ShipperActivationTokens.Any(t => t.ShipperId == s.Id && t.UsedAtUtc != null),
                 ActiveOrders = db.ShipperAssignments.Count(a => a.ShipperId == s.Id && (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED")),
                 CompletedOrders = db.ShipperAssignments.Count(a => a.ShipperId == s.Id && a.AssignmentStatus == "COMPLETED")
             })
@@ -103,6 +109,7 @@ public class ShippersController(AppDbContext db, IPasswordHasher<User> passwordH
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyShippersChangedAsync(user.Id, "created");
 
         return Ok(new
         {
@@ -134,6 +141,7 @@ public class ShippersController(AppDbContext db, IPasswordHasher<User> passwordH
 
         shipper.WorkingStatus = workingStatus;
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyShippersChangedAsync(shipper.UserId, "status_changed");
 
         return Ok(new { shipper.Id, shipper.WorkingStatus });
     }

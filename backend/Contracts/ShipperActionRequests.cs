@@ -11,23 +11,25 @@ public class ShipperDeliverRequest
 
     public string? SignatureUrl { get; set; }
 
-    [Range(-90, 90)]
+    [Range(typeof(decimal), "-90", "90")]
     public decimal? Latitude { get; set; }
 
-    [Range(-180, 180)]
+    [Range(typeof(decimal), "-180", "180")]
     public decimal? Longitude { get; set; }
 }
 
 public class ShipperFailDeliveryRequest
 {
-    [Required(ErrorMessage = "Vui lòng chọn hoặc nhập lý do giao thất bại.")]
-    [StringLength(500)]
-    public string FailureReason { get; set; } = string.Empty;
+    [StringLength(40)]
+    public string? FailureReasonCode { get; set; }
 
-    [Range(-90, 90)]
+    [StringLength(500)]
+    public string? FailureReason { get; set; }
+
+    [Range(typeof(decimal), "-90", "90")]
     public decimal? Latitude { get; set; }
 
-    [Range(-180, 180)]
+    [Range(typeof(decimal), "-180", "180")]
     public decimal? Longitude { get; set; }
 }
 

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
+import useAutoRefresh from '../hooks/useAutoRefresh.js'
 
 const waitingStatuses = [
   'CREATED',
   'WAITING_PICKUP',
   'AT_DESTINATION_WAREHOUSE',
   'DELIVERY_FAILED',
+  'RETURNING',
 ]
 const activeStatuses = [
   'PICKED_UP',
@@ -39,8 +41,8 @@ function DispatchPage({ user, onCreateOrder, onViewShippers }) {
   const [message, setMessage] = useState('')
   const [assigning, setAssigning] = useState(false)
 
-  async function loadData() {
-    setError('')
+  async function loadData({ silent = false } = {}) {
+    if (!silent) setError('')
     try {
       const [orderList, shipperList] = await Promise.all([
         apiRequest('/api/orders?page=1&pageSize=100'),
@@ -49,9 +51,9 @@ function DispatchPage({ user, onCreateOrder, onViewShippers }) {
       setOrders(orderList)
       setShippers(shipperList)
     } catch (err) {
-      setError(err.message)
+      if (!silent) setError(err.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -59,6 +61,12 @@ function DispatchPage({ user, onCreateOrder, onViewShippers }) {
     if (isStaff) loadData()
     else setLoading(false)
   }, [isStaff])
+
+  useAutoRefresh(() => loadData({ silent: true }), {
+    topics: ['orders', 'shippers'],
+    fallbackMs: 30000,
+    enabled: isStaff && !assigning,
+  })
 
   const waitingOrders = useMemo(
     () =>

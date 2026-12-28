@@ -15,6 +15,7 @@ import {
   logout,
   updateStoredUser,
 } from './services/authService.js'
+import { disconnectRealtime } from './services/realtimeClient.js'
 import RegisterPage from './pages/RegisterPage.jsx'
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
 import CreateOrderPage from './pages/CreateOrderPage.jsx'
@@ -24,6 +25,8 @@ import UsersPage from './pages/UsersPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import ChangePasswordPage from './pages/ChangePasswordPage.jsx'
 import AccountModal from './components/AccountModal.jsx'
+import FaqPage from './pages/FaqPage.jsx'
+import ChatWidget from './components/ChatWidget.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
@@ -35,15 +38,32 @@ function App() {
       : 'login'
   })
   const [selectedOrderId, setSelectedOrderId] = useState(null)
+  const [ordersTabRequest, setOrdersTabRequest] = useState({ tab: 'all', key: 0 })
   const [accountModal, setAccountModal] = useState(null)
+
+  function openOrdersWithTab(tab = 'all') {
+    setOrdersTabRequest((prev) => ({ tab: tab || 'all', key: prev.key + 1 }))
+    setCurrentPage('orders')
+  }
+
+  function handlePageChange(page) {
+    if (page === 'orders') {
+      setOrdersTabRequest((prev) => ({ tab: 'all', key: prev.key + 1 }))
+    }
+    setCurrentPage(page)
+  }
   useEffect(() => {
-    const clearSession = () => setSession(null)
+    const clearSession = () => {
+      disconnectRealtime()
+      setSession(null)
+    }
     window.addEventListener('hnexpress:unauthorized', clearSession)
     return () =>
       window.removeEventListener('hnexpress:unauthorized', clearSession)
   }, [])
 
   function handleLogout() {
+    disconnectRealtime()
     logout()
     setSession(null)
     setCurrentPage('dashboard')
@@ -95,6 +115,8 @@ function App() {
     if (currentPage === 'orders') {
       return (
         <OrdersPage
+          initialTab={ordersTabRequest.tab}
+          initialTabKey={ordersTabRequest.key}
           onCreateOrder={() => setCurrentPage('create-order')}
           onSelectOrder={(id) => {
             setSelectedOrderId(id)
@@ -120,11 +142,13 @@ function App() {
     if (currentPage === 'cod') return <CodPage />
     if (currentPage === 'reports') return <ReportsPage />
     if (currentPage === 'users') return <UsersPage user={session?.user} />
+    if (currentPage === 'faq') return <FaqPage />
     return (
       <DashboardPage
         user={session?.user}
         onCreateOrder={() => setCurrentPage('create-order')}
-        onViewOrders={() => setCurrentPage('orders')}
+        onViewOrders={(tab) => openOrdersWithTab(tab)}
+        onNavigate={setCurrentPage}
         onSelectOrder={(id) => {
           setSelectedOrderId(id)
           setCurrentPage('order-detail')
@@ -140,7 +164,7 @@ function App() {
     >
       <AdminLayout
         currentPage={currentPage}
-        onPageChange={setCurrentPage}
+        onPageChange={handlePageChange}
         user={session?.user}
         onLogout={handleLogout}
         onOpenProfile={() => setAccountModal('profile')}
@@ -161,6 +185,10 @@ function App() {
           }}
         />
       </AccountModal>
+      <ChatWidget
+        onNavigate={setCurrentPage}
+        onOpenProfile={() => setAccountModal('profile')}
+      />
 
       <AccountModal
         open={accountModal === 'change-password'}

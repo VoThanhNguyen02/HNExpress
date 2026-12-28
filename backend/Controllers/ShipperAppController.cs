@@ -4,6 +4,7 @@ using System.Text;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Data;
 using HNExpress.Api.Models;
+using HNExpress.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +16,21 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize(Roles = "SHIPPER")]
 [Route("api/shipper")]
-public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwordHasher) : ControllerBase
+public class ShipperAppController(
+    AppDbContext db,
+    IPasswordHasher<User> passwordHasher,
+    RealtimeNotifier realtime) : ControllerBase
 {
     private static readonly string[] TerminalStatuses = ["DELIVERED", "RETURNED", "CANCELLED"];
     private const int MaxPodDataUrlLength = 900_000;
+    private static readonly Dictionary<string, string> FailReasonLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["NO_ANSWER"] = "Khách không nghe máy",
+        ["RESCHEDULED"] = "Khách hẹn giao lại sau",
+        ["WRONG_ADDRESS"] = "Sai địa chỉ / không tìm thấy nhà",
+        ["REFUSED"] = "Khách từ chối nhận hàng",
+        ["OTHER"] = "Lý do khác"
+    };
     private static readonly string[] AllowedPodPrefixes =
     [
         "data:image/jpeg;base64,",
@@ -113,6 +125,7 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
 
         shipper.WorkingStatus = next;
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyShippersChangedAsync(shipper.UserId, "status_changed");
 
         return Ok(new { shipper.WorkingStatus });
     }
@@ -125,7 +138,9 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
             return NotFound(new { message = "Tài khoản chưa có hồ sơ shipper." });
 
         var orders = await db.ShipperAssignments.AsNoTracking()
-            .Where(a => a.ShipperId == shipper.Id && a.AssignmentStatus != "REJECTED" && a.AssignmentStatus != "CANCELLED")
+            .Where(a => a.ShipperId == shipper.Id &&
+                        a.AssignmentStatus != "REJECTED" &&
+                        (a.AssignmentStatus != "CANCELLED" || a.Order.CurrentStatus == "CANCELLED"))
             .OrderByDescending(a => a.AssignedAtUtc)
             .Select(a => new
             {
@@ -187,6 +202,7 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
         });
 
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(orderId, "accepted", includeShippersTopic: true);
         return Ok(new { assignment.AssignmentStatus, assignment.AcceptedAtUtc });
     }
 
@@ -218,6 +234,11 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
 
         await FreeShipperIfIdleAsync(shipper, orderId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            orderId,
+            "rejected",
+            extraUserIds: [shipper.UserId],
+            includeShippersTopic: true);
 
         return Ok(new { assignment.AssignmentStatus });
     }
@@ -258,6 +279,7 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
         });
 
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(orderId, "picked_up", includeShippersTopic: true);
         return Ok(new { assignment.Order.CurrentStatus });
     }
 
@@ -297,6 +319,7 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
         });
 
         await db.SaveChangesAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(orderId, "out_for_delivery", includeShippersTopic: true);
         return Ok(new { assignment.Order.CurrentStatus });
     }
 
@@ -382,6 +405,12 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
         await FreeShipperIfIdleAsync(shipper, orderId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            orderId,
+            "delivered",
+            extraUserIds: [shipper.UserId],
+            includeShippersTopic: true,
+            includeCodTopic: order.CodAmount > 0);
 
         return Ok(new { order.CurrentStatus, AttemptNumber = attemptNumber, CodCollected = order.CodAmount });
     }
@@ -409,7 +438,41 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
 
         var now = DateTime.UtcNow;
         var attemptNumber = (byte)(existingAttempts + 1);
-        var reason = request.FailureReason.Trim();
+        var reasonCode = request.FailureReasonCode?.Trim().ToUpperInvariant();
+        var rawReason = request.FailureReason?.Trim() ?? string.Empty;
+        string reason;
+        if (!string.IsNullOrEmpty(reasonCode) && FailReasonLabels.TryGetValue(reasonCode, out var canonicalLabel))
+        {
+            if (reasonCode == "OTHER")
+            {
+                if (string.IsNullOrWhiteSpace(rawReason))
+                    return BadRequest(new { message = "Vui lòng nhập lý do cụ thể." });
+                reason = rawReason.StartsWith(canonicalLabel, StringComparison.OrdinalIgnoreCase)
+                    ? rawReason
+                    : $"{canonicalLabel}: {rawReason}";
+            }
+            else if (string.IsNullOrWhiteSpace(rawReason) ||
+                     string.Equals(rawReason, canonicalLabel, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = canonicalLabel;
+            }
+            else if (rawReason.StartsWith(canonicalLabel, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = rawReason;
+            }
+            else
+            {
+                reason = $"{canonicalLabel} — {rawReason}";
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(rawReason))
+                return BadRequest(new { message = "Vui lòng chọn hoặc nhập lý do giao thất bại." });
+            reason = rawReason;
+        }
+        if (reason.Length > 500)
+            reason = reason[..500];
         var prev = order.CurrentStatus;
         var shouldReturn = attemptNumber >= 3;
 
@@ -449,8 +512,82 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            orderId,
+            shouldReturn ? "returning" : "delivery_failed",
+            extraUserIds: [shipper.UserId],
+            includeShippersTopic: shouldReturn);
 
         return Ok(new { order.CurrentStatus, AttemptNumber = attemptNumber, Returned = shouldReturn });
+    }
+
+    [HttpPost("orders/{orderId:long:min(1)}/confirm-return")]
+    public async Task<ActionResult> ConfirmReturn(
+        ulong orderId,
+        ShipperDeliverRequest request,
+        CancellationToken cancellationToken)
+    {
+        var shipper = await GetCurrentShipperAsync(cancellationToken);
+        if (shipper is null) return NotFound();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var assignment = await db.ShipperAssignments
+            .Include(a => a.Order)
+            .Where(a => a.OrderId == orderId &&
+                        a.ShipperId == shipper.Id &&
+                        (a.AssignmentStatus == "ASSIGNED" ||
+                         a.AssignmentStatus == "ACCEPTED" ||
+                         a.AssignmentStatus == "COMPLETED"))
+            .OrderByDescending(a => a.AssignedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (assignment is null)
+            return NotFound(new { message = "Bạn không phụ trách đơn hoàn này." });
+
+        var order = assignment.Order;
+        if (order.CurrentStatus != "RETURNING")
+            return BadRequest(new { message = "Chỉ có thể xác nhận hoàn hàng khi đơn đang ở trạng thái Đang hoàn hàng." });
+
+        var now = DateTime.UtcNow;
+        var prev = order.CurrentStatus;
+        order.CurrentStatus = "RETURNED";
+        order.UpdatedAtUtc = now;
+
+        assignment.AssignmentStatus = "COMPLETED";
+        assignment.AcceptedAtUtc ??= now;
+        assignment.CompletedAtUtc ??= now;
+
+        var gpsSuffix = request.Latitude.HasValue && request.Longitude.HasValue
+            ? $" (GPS: {request.Latitude.Value:0.######}, {request.Longitude.Value:0.######})"
+            : string.Empty;
+        var noteText = string.IsNullOrWhiteSpace(request.Note)
+            ? $"Đã hoàn trả hàng cho người gửi {order.SenderName} bởi {shipper.User.FullName} ({shipper.ShipperCode}){gpsSuffix}"
+            : $"Đã hoàn trả hàng cho người gửi {order.SenderName}: {request.Note.Trim()}{gpsSuffix}";
+        if (noteText.Length > 500)
+            noteText = noteText[..500];
+
+        db.OrderStatusHistories.Add(new OrderStatusHistory
+        {
+            OrderId = orderId,
+            ChangedByUserId = shipper.UserId,
+            PreviousStatus = prev,
+            NewStatus = "RETURNED",
+            Location = order.SenderAddress,
+            Note = noteText,
+            CreatedAtUtc = now
+        });
+
+        await FreeShipperIfIdleAsync(shipper, orderId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            orderId,
+            "returned",
+            extraUserIds: [shipper.UserId],
+            includeShippersTopic: true);
+
+        return Ok(new { order.CurrentStatus });
     }
 
     private async Task<ShipperProfile?> GetCurrentShipperAsync(CancellationToken cancellationToken)
@@ -507,6 +644,16 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
                 .ThenInclude(s => s.User)
             .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
+        if (record?.UsedAtUtc is not null)
+        {
+            return BadRequest(new
+            {
+                alreadyActivated = true,
+                email = record.Shipper.User.Email,
+                message = "Tài khoản này đã được kích hoạt rồi. Vui lòng đăng nhập!"
+            });
+        }
+
         var validationError = CheckTokenUsable(record, now);
         if (validationError is not null)
             return BadRequest(new { message = validationError });
@@ -535,6 +682,16 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
                 .ThenInclude(s => s.User)
             .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
+        if (record?.UsedAtUtc is not null)
+        {
+            return BadRequest(new
+            {
+                alreadyActivated = true,
+                email = record.Shipper.User.Email,
+                message = "Tài khoản này đã được kích hoạt rồi. Vui lòng đăng nhập!"
+            });
+        }
+
         var validationError = CheckTokenUsable(record, now);
         if (validationError is not null)
             return BadRequest(new { message = validationError });
@@ -545,6 +702,7 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyShippersChangedAsync(record.Shipper.UserId, "activated");
 
         return Ok(new
         {

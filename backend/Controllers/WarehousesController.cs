@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Data;
 using HNExpress.Api.Models;
+using HNExpress.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize(Roles = "ADMIN,DISPATCHER,WAREHOUSE_STAFF")]
 [Route("api/warehouses")]
-public class WarehousesController(AppDbContext db) : ControllerBase
+public class WarehousesController(AppDbContext db, RealtimeNotifier realtime) : ControllerBase
 {
     private static readonly string[] AllowedTypes = ["POST_OFFICE", "ORIGIN_HUB", "TRANSIT_HUB", "DESTINATION_HUB"];
     private static readonly string[] TerminalStatuses = ["DELIVERED", "RETURNED", "CANCELLED"];
@@ -203,6 +204,7 @@ public class WarehousesController(AppDbContext db) : ControllerBase
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await realtime.NotifyOrderChangedAsync(order.Id, "warehouse_check_in");
 
             return Ok(new
             {
@@ -242,6 +244,7 @@ public class WarehousesController(AppDbContext db) : ControllerBase
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await realtime.NotifyOrderChangedAsync(order.Id, "warehouse_check_out");
 
             return Ok(new
             {

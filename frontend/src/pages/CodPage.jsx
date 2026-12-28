@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/apiClient.js'
+import useAutoRefresh from '../hooks/useAutoRefresh.js'
 
 function formatMoney(value) {
   return `${Number(value || 0).toLocaleString('vi-VN')} ₫`
@@ -25,8 +26,8 @@ export default function CodPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  async function loadAll() {
-    setError('')
+  async function loadAll({ silent = false } = {}) {
+    if (!silent) setError('')
     try {
       const [sum, sp, cp, rec] = await Promise.all([
         apiRequest('/api/cod/summary'),
@@ -39,15 +40,21 @@ export default function CodPage() {
       setCustomerPending(cp)
       setBatches(rec)
     } catch (err) {
-      setError(err.message)
+      if (!silent) setError(err.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
   useEffect(() => {
     loadAll()
   }, [])
+
+  useAutoRefresh(() => loadAll({ silent: true }), {
+    topics: ['cod', 'orders'],
+    fallbackMs: 30000,
+    enabled: !busy,
+  })
 
   async function reconcileShipper(shipperId) {
     if (busy) return

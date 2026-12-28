@@ -193,18 +193,19 @@ a {
 
 .segment {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .segment button {
   flex: 1;
-  padding: 10px 12px;
+  padding: 8px 6px;
   border: 1px solid #cbd5e1;
   border-radius: 12px;
   background: #fff;
   color: #334155;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.25;
   cursor: pointer;
 }
 
@@ -634,4 +635,108 @@ a {
   color: #94a3b8;
   font-size: 13px;
   pointer-events: none;
+}
+
+/* =====================================================================
+   Shipper App Responsive & Visual Polish Pass
+   ===================================================================== */
+.badge-CREATED {
+  background: #f1f5f9;
+  color: #475569;
+}
+.badge-AT_ORIGIN_WAREHOUSE,
+.badge-AT_DESTINATION_WAREHOUSE {
+  background: #eef2ff;
+  color: #4338ca;
+}
+.badge-IN_TRANSIT {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+.badge-CANCELLED {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.btn {
+  min-height: 44px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+.btn-primary {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+}
+.btn-success {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.24);
+}
+.btn-danger {
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.22);
+}
+.btn-soft {
+  border: 1px solid #bfdbfe;
+}
+.btn-soft:hover {
+  background: #dbeafe;
+}
+.btn-outline:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.order-card {
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.order-card:hover {
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+.summary-card strong {
+  font-variant-numeric: tabular-nums;
+}
+.field input,
+.sheet input {
+  min-height: 46px;
+  font-size: 16px;
+}
+.segment button {
+  min-height: 42px;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.status-pill {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (min-width: 640px) {
+  .sheet {
+    max-width: 520px;
+  }
+}
+@media (min-width: 1024px) {
+  .bottom-nav {
+    top: 78px;
+  }
+}
+@media (max-width: 420px) {
+  .app-header {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+  .header-brand {
+    font-size: 15.5px;
+  }
+  .header-sub {
+    font-size: 11px;
+    max-width: 190px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .summary-card strong {
+    font-size: 14px;
+  }
+  .order-card {
+    padding: 13px;
+  }
 }

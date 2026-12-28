@@ -30,7 +30,8 @@ function compressPhoto(file, maxSide = 960, quality = 0.78) {
   })
 }
 
-export default function DeliverPodSheet({ order, busy, onCancel, onConfirm }) {
+export default function DeliverPodSheet({ order, busy, mode = 'deliver', onCancel, onConfirm }) {
+  const isReturn = mode === 'return'
   const fileRef = useRef(null)
   const canvasRef = useRef(null)
   const drawingRef = useRef(false)
@@ -38,7 +39,9 @@ export default function DeliverPodSheet({ order, busy, onCancel, onConfirm }) {
 
   const [photoUrl, setPhotoUrl] = useState('')
   const [hasSignature, setHasSignature] = useState(false)
-  const [note, setNote] = useState('Đã giao tận tay người nhận')
+  const [note, setNote] = useState(
+    isReturn ? 'Đã hoàn trả hàng tận tay người gửi' : 'Đã giao tận tay người nhận',
+  )
   const [localError, setLocalError] = useState('')
   const [compressing, setCompressing] = useState(false)
 
@@ -131,7 +134,7 @@ export default function DeliverPodSheet({ order, busy, onCancel, onConfirm }) {
       ? canvasRef.current?.toDataURL('image/png')
       : null
     onConfirm({
-      note: note.trim() || 'Đã giao cho người nhận',
+      note: note.trim() || (isReturn ? 'Đã hoàn trả cho người gửi' : 'Đã giao cho người nhận'),
       proofImageUrl: photoUrl || null,
       signatureUrl,
     })
@@ -142,10 +145,11 @@ export default function DeliverPodSheet({ order, busy, onCancel, onConfirm }) {
       <form className="sheet pod-sheet" onSubmit={handleSubmit}>
         <div className="pod-head">
           <div>
-            <h3>Xác nhận giao thành công</h3>
+            <h3>{isReturn ? 'Xác nhận hoàn trả người gửi' : 'Xác nhận giao thành công'}</h3>
             <p className="muted">
               {order.trackingNumber}
-              {order.codAmount > 0 ? ` · Thu COD ${formatMoney(order.codAmount)}` : ''}
+              {!isReturn && order.codAmount > 0 ? ` · Thu COD ${formatMoney(order.codAmount)}` : ''}
+              {isReturn ? ` · Trả về: ${order.senderName}` : ''}
             </p>
           </div>
           <button type="button" className="pod-close" onClick={onCancel} aria-label="Đóng">
@@ -235,7 +239,7 @@ export default function DeliverPodSheet({ order, busy, onCancel, onConfirm }) {
             Hủy
           </button>
           <button type="submit" className="btn btn-success" disabled={busy || compressing}>
-            {busy ? 'Đang gửi...' : '✓ Hoàn tất giao'}
+            {busy ? 'Đang gửi...' : isReturn ? '↩ Hoàn tất trả shop' : '✓ Hoàn tất giao'}
           </button>
         </div>
       </form>

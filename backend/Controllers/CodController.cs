@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Data;
 using HNExpress.Api.Models;
+using HNExpress.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize(Roles = "ADMIN,DISPATCHER")]
 [Route("api/cod")]
-public class CodController(AppDbContext db) : ControllerBase
+public class CodController(AppDbContext db, RealtimeNotifier realtime) : ControllerBase
 {
     [HttpGet("summary")]
     public async Task<ActionResult> GetSummary(CancellationToken cancellationToken)
@@ -187,6 +188,7 @@ public class CodController(AppDbContext db) : ControllerBase
         db.CodReconciliations.Add(batch);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyCodChangedAsync(action: "shipper_to_company");
 
         return Ok(new
         {
@@ -264,6 +266,7 @@ public class CodController(AppDbContext db) : ControllerBase
         db.CodReconciliations.Add(batch);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyCodChangedAsync(action: "company_to_customer");
 
         return Ok(new
         {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
 import WaybillPrintModal from '../components/WaybillPrintModal.jsx'
+import useAutoRefresh from '../hooks/useAutoRefresh.js'
 
 const statusOptions = [
   { value: 'WAITING_PICKUP', label: 'Chờ lấy hàng' },
@@ -48,8 +49,8 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
     ['ADMIN', 'DISPATCHER'].includes(r),
   )
 
-  async function loadDetail() {
-    setError('')
+  async function loadDetail({ silent = false } = {}) {
+    if (!silent) setError('')
     try {
       const result = await apiRequest(`/api/orders/${orderId}`)
       setData(result)
@@ -58,15 +59,21 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
         setShippers(list)
       }
     } catch (err) {
-      setError(err.message)
+      if (!silent) setError(err.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
   useEffect(() => {
     loadDetail()
   }, [orderId])
+
+  useAutoRefresh(() => loadDetail({ silent: true }), {
+    topics: ['orders', 'shippers'],
+    fallbackMs: 30000,
+    enabled: !saving && !showPrint,
+  })
 
   async function handleUpdateStatus(event) {
     event.preventDefault()

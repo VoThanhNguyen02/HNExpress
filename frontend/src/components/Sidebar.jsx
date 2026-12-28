@@ -2,16 +2,16 @@ import hnExpressLogo from '../assets/hn-express-logo.png'
 
 const navigation = [
   { id: 'dashboard', icon: '▦', label: 'Dashboard' },
-  { id: 'orders', icon: '▤', label: 'Đơn hàng' },
-  { id: 'dispatch', icon: '⌁', label: 'Điều phối' },
-  { id: 'shippers', icon: '♙', label: 'Shipper' },
-  { id: 'warehouses', icon: '⌂', label: 'Kho / Bưu cục' },
-  { id: 'customers', icon: '♧', label: 'Khách hàng' },
-  { id: 'cod', icon: '₫', label: 'COD & Đối soát' },
-  { id: 'reports', icon: '◫', label: 'Báo cáo' },
+  { id: 'orders', icon: '▤', label: 'Đơn hàng', customerLabel: 'Đơn của tôi' },
+  { id: 'dispatch', icon: '⌁', label: 'Điều phối', staffOnly: true },
+  { id: 'shippers', icon: '♙', label: 'Shipper', staffOnly: true },
+  { id: 'warehouses', icon: '⌂', label: 'Kho / Bưu cục', staffOnly: true },
+  { id: 'customers', icon: '♧', label: 'Khách hàng', staffOnly: true },
+  { id: 'cod', icon: '₫', label: 'COD & Đối soát', staffOnly: true },
+  { id: 'reports', icon: '◫', label: 'Báo cáo', staffOnly: true },
   { id: 'users', icon: '⚙', label: 'Tài khoản & quyền', adminOnly: true },
+  { id: 'faq', icon: '?', label: 'Trợ giúp / FAQ' },
 ]
-
 function Sidebar({
   open,
   collapsed,
@@ -29,10 +29,19 @@ function Sidebar({
       .map((part) => part[0])
       .join('')
       .toUpperCase() || 'NV'
-  const isAdmin = (user?.roles || []).includes('ADMIN')
-  const visibleNavigation = navigation.filter(
-    (item) => !item.adminOnly || isAdmin,
+  const roles = user?.roles || []
+  const isAdmin = roles.includes('ADMIN')
+  const isStaff = roles.some((r) =>
+    ['ADMIN', 'DISPATCHER', 'WAREHOUSE_STAFF'].includes(r),
   )
+  const visibleNavigation = navigation
+    .filter(
+      (item) => (!item.adminOnly || isAdmin) && (!item.staffOnly || isStaff),
+    )
+    .map((item) => ({
+      ...item,
+      label: !isStaff && item.customerLabel ? item.customerLabel : item.label,
+    }))
 
   function handleNavigation(pageId) {
     if (visibleNavigation.some((item) => item.id === pageId))
@@ -68,7 +77,9 @@ function Sidebar({
           </div>
           <small>Logistics Management</small>
         </div>
-        <div className="sidebar-section-label">QUẢN LÝ HỆ THỐNG</div>
+        <div className="sidebar-section-label">
+          {isStaff ? 'QUẢN LÝ HỆ THỐNG' : 'KÊNH KHÁCH HÀNG'}
+        </div>
         <nav className="sidebar-nav">
           {visibleNavigation.map((item) => (
             <button

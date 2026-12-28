@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, clearSession, getSession, saveSession } from './services/api.js'
+import { disconnectShipperRealtime, subscribeShipperRealtime } from './services/realtime.js'
 import DeliverPodSheet from './components/DeliverPodSheet.jsx'
 
 const STATUS_LABELS = {
@@ -17,11 +18,12 @@ const STATUS_LABELS = {
   CANCELLED: 'Đã hủy',
 }
 
-const FAIL_REASONS = [
-  'Khách không nghe máy',
-  'Khách hẹn giao lại sau',
-  'Sai địa chỉ / không tìm thấy nhà',
-  'Khách từ chối nhận hàng',
+const FAIL_REASON_OPTIONS = [
+  { code: 'NO_ANSWER', label: 'Khách không nghe máy' },
+  { code: 'RESCHEDULED', label: 'Khách hẹn giao lại sau' },
+  { code: 'WRONG_ADDRESS', label: 'Sai địa chỉ / không tìm thấy nhà' },
+  { code: 'REFUSED', label: 'Khách từ chối nhận hàng' },
+  { code: 'OTHER', label: 'Lý do khác' },
 ]
 
 function formatMoney(value) {
@@ -125,7 +127,16 @@ function ActivateScreen({ token, onActivated, onCancel }) {
   useEffect(() => {
     apiRequest(`/api/shipper/activate/${encodeURIComponent(token)}`)
       .then(setInfo)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (err?.data?.alreadyActivated) {
+          onActivated(
+            err.data.email || '',
+            err.data.message || 'Tài khoản đã được kích hoạt. Vui lòng đăng nhập!',
+          )
+          return
+        }
+        setError(err.message)
+      })
       .finally(() => setLoading(false))
   }, [token])
 
@@ -217,7 +228,9 @@ export default function App() {
   const [activationToken, setActivationToken] = useState(() =>
     new URLSearchParams(window.location.search).get('token'),
   )
-  const [loginEmail, setLoginEmail] = useState('')
+  const [loginEmail, setLoginEmail] = useState(
+    () => new URLSearchParams(window.location.search).get('email') || '',
+  )
   const [loginNotice, setLoginNotice] = useState('')
   const [installPrompt, setInstallPrompt] = useState(null)
 
@@ -246,11 +259,15 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [failingOrder, setFailingOrder] = useState(null)
   const [deliveringOrder, setDeliveringOrder] = useState(null)
-  const [failReason, setFailReason] = useState(FAIL_REASONS[0])
+  const [returningOrder, setReturningOrder] = useState(null)
+  const [failReasonCode, setFailReasonCode] = useState(FAIL_REASON_OPTIONS[0].code)
   const [customReason, setCustomReason] = useState('')
 
   useEffect(() => {
-    const onUnauthorized = () => setSession(null)
+    const onUnauthorized = () => {
+      disconnectShipperRealtime()
+      setSession(null)
+    }
     window.addEventListener('hnx-shipper:unauthorized', onUnauthorized)
     return () => window.removeEventListener('hnx-shipper:unauthorized', onUnauthorized)
   }, [])
@@ -260,10 +277,12 @@ export default function App() {
     setTimeout(() => setToast(''), 2500)
   }
 
-  async function refreshAll() {
+  async function refreshAll({ silent = false } = {}) {
     if (!session) return
-    setLoading(true)
-    setError('')
+    if (!silent) {
+      setLoading(true)
+      setError('')
+    }
     try {
       const [me, list] = await Promise.all([
         apiRequest('/api/shipper/me'),
@@ -272,9 +291,9 @@ export default function App() {
       setProfile(me)
       setOrders(list)
     } catch (err) {
-      setError(err.message)
+      if (!silent) setError(err.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -282,11 +301,88 @@ export default function App() {
     if (session) refreshAll()
   }, [session])
 
-  const filteredOrders = useMemo(() => {
-    if (orderFilter === 'done') {
-      return orders.filter((o) => o.assignmentStatus === 'COMPLETED' || ['DELIVERED', 'RETURNED', 'RETURNING'].includes(o.currentStatus))
+  useEffect(() => {
+    if (!session || busyId || deliveringOrder || failingOrder || returningOrder) return undefined
+    let inFlight = false
+    let debounceTimer = null
+
+    const run = async () => {
+      if (document.hidden || inFlight) return
+      inFlight = true
+      try {
+        await refreshAll({ silent: true })
+      } finally {
+        inFlight = false
+      }
     }
-    return orders.filter((o) => o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED')
+
+    const unsubscribe = subscribeShipperRealtime((payload) => {
+      if (payload?.action === 'assigned') {
+        showToast('🔔 Có đơn hàng mới được phân công!')
+      } else if (payload?.action === 'order_cancelled') {
+        showToast('⚠ Một đơn hàng đã bị hủy — vui lòng không đi giao!')
+      }
+      if (debounceTimer) window.clearTimeout(debounceTimer)
+      debounceTimer = window.setTimeout(run, 150)
+    })
+
+    const timer = window.setInterval(run, 30000)
+    const onVisibility = () => {
+      if (!document.hidden) run()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer)
+      window.clearInterval(timer)
+      unsubscribe()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [session, busyId, deliveringOrder, failingOrder, returningOrder])
+
+  const activeNormalCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          (o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+          o.currentStatus !== 'DELIVERY_FAILED' &&
+          o.currentStatus !== 'RETURNING',
+      ).length,
+    [orders],
+  )
+
+  const retryOrReturnCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.currentStatus === 'RETURNING' ||
+          ((o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+            o.currentStatus === 'DELIVERY_FAILED'),
+      ).length,
+    [orders],
+  )
+
+  const filteredOrders = useMemo(() => {
+    if (orderFilter === 'retry') {
+      return orders.filter(
+        (o) =>
+          o.currentStatus === 'RETURNING' ||
+          ((o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+            o.currentStatus === 'DELIVERY_FAILED'),
+      )
+    }
+    if (orderFilter === 'done') {
+      return orders.filter(
+        (o) =>
+          ['DELIVERED', 'RETURNED', 'CANCELLED'].includes(o.currentStatus) ||
+          (o.assignmentStatus === 'COMPLETED' && o.currentStatus !== 'RETURNING'),
+      )
+    }
+    return orders.filter(
+      (o) =>
+        (o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+        o.currentStatus !== 'DELIVERY_FAILED' &&
+        o.currentStatus !== 'RETURNING',
+    )
   }, [orders, orderFilter])
 
   async function toggleStatus() {
@@ -337,23 +433,48 @@ export default function App() {
     setDeliveringOrder(null)
   }
 
+  async function handleConfirmReturn(payload) {
+    if (!returningOrder) return
+    const coords = await getLocation()
+    const order = returningOrder
+    await runAction(
+      order.orderId,
+      'confirm-return',
+      { ...payload, ...coords },
+      'Đã xác nhận hoàn trả hàng cho người gửi!',
+    )
+    setReturningOrder(null)
+  }
+
   async function handleConfirmFail(event) {
     event.preventDefault()
     if (!failingOrder) return
-    const reason = (customReason.trim() || failReason).trim()
-    if (!reason) return
+    const selected = FAIL_REASON_OPTIONS.find((opt) => opt.code === failReasonCode) || FAIL_REASON_OPTIONS[0]
+    const note = customReason.trim()
+    if (selected.code === 'OTHER' && !note) {
+      setError('Vui lòng nhập lý do giao thất bại cụ thể.')
+      return
+    }
+    const reasonText =
+      selected.code === 'OTHER'
+        ? note
+        : note
+          ? `${selected.label} — ${note}`
+          : selected.label
     const coords = await getLocation()
     await runAction(
       failingOrder.orderId,
       'fail',
-      { failureReason: reason, ...coords },
+      { failureReasonCode: selected.code, failureReason: reasonText, ...coords },
       'Đã ghi nhận giao thất bại',
     )
     setFailingOrder(null)
+    setFailReasonCode(FAIL_REASON_OPTIONS[0].code)
     setCustomReason('')
   }
 
   function handleLogout() {
+    disconnectShipperRealtime()
     clearSession()
     setSession(null)
     setProfile(null)
@@ -452,14 +573,21 @@ export default function App() {
                 className={orderFilter === 'active' ? 'active' : ''}
                 onClick={() => setOrderFilter('active')}
               >
-                Cần xử lý ({orders.filter((o) => o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED').length})
+                Cần xử lý ({activeNormalCount})
+              </button>
+              <button
+                type="button"
+                className={orderFilter === 'retry' ? 'active' : ''}
+                onClick={() => setOrderFilter('retry')}
+              >
+                Giao lại / Hoàn ({retryOrReturnCount})
               </button>
               <button
                 type="button"
                 className={orderFilter === 'done' ? 'active' : ''}
                 onClick={() => setOrderFilter('done')}
               >
-                Đã xong / Hoàn
+                Đã xong
               </button>
               <button type="button" className="refresh-btn" onClick={refreshAll} disabled={loading}>
                 ↻
@@ -470,7 +598,10 @@ export default function App() {
               {filteredOrders.map((order) => {
                 const isBusy = busyId === order.orderId
                 const mapsQuery = encodeURIComponent(order.receiverAddress)
+                const returnMapsQuery = encodeURIComponent(order.senderAddress)
                 const isActive = order.assignmentStatus === 'ASSIGNED' || order.assignmentStatus === 'ACCEPTED'
+                const isReturning = order.currentStatus === 'RETURNING'
+                const isCancelled = order.currentStatus === 'CANCELLED'
                 return (
                   <article key={order.id} className="order-card">
                     <div className="order-card-top">
@@ -494,12 +625,59 @@ export default function App() {
                       {order.note && <div className="tiny">Ghi chú: {order.note}</div>}
                     </div>
 
-                    <div className="quick-links">
-                      <a className="btn btn-soft" href={`tel:${order.receiverPhone}`}>📞 Gọi nhận</a>
-                      <a className="btn btn-soft" href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery}`} target="_blank" rel="noreferrer">🗺 Chỉ đường</a>
-                    </div>
+                    {isCancelled && (
+                      <div className="alert" style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', marginTop: 4 }}>
+                        ⊘ Đơn hàng đã bị hủy — vui lòng không đi giao.
+                      </div>
+                    )}
 
-                    {isActive && (
+                    {isReturning && (
+                      <div
+                        className="order-info"
+                        style={{
+                          background: '#fff7ed',
+                          border: '1px solid #fdba74',
+                          borderRadius: 10,
+                          padding: 10,
+                        }}
+                      >
+                        <div style={{ color: '#c2410c', fontWeight: 700, marginBottom: 4 }}>
+                          ↩ Địa chỉ hoàn trả (Kho / Người gửi)
+                        </div>
+                        <div>
+                          <strong>Người gửi:</strong> {order.senderName} ·{' '}
+                          <a href={`tel:${order.senderPhone}`}>{order.senderPhone}</a>
+                        </div>
+                        <div><strong>Đ/C hoàn:</strong> {order.senderAddress}</div>
+                      </div>
+                    )}
+
+                    {!isCancelled && !isReturning && (
+                      <div className="quick-links">
+                        <a className="btn btn-soft" href={`tel:${order.receiverPhone}`}>📞 Gọi nhận</a>
+                        <a className="btn btn-soft" href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery}`} target="_blank" rel="noreferrer">🗺 Chỉ đường</a>
+                      </div>
+                    )}
+
+                    {isReturning && (
+                      <>
+                        <div className="quick-links">
+                          <a className="btn btn-soft" href={`tel:${order.senderPhone}`}>📞 Gọi shop</a>
+                          <a className="btn btn-soft" href={`https://www.google.com/maps/search/?api=1&query=${returnMapsQuery}`} target="_blank" rel="noreferrer">🗺 Đường trả shop</a>
+                        </div>
+                        <div className="action-grid">
+                          <button
+                            className="btn btn-primary span-2"
+                            disabled={isBusy}
+                            onClick={() => setReturningOrder(order)}
+                          >
+                            ↩ Xác nhận đã trả hoàn shop
+                          </button>
+                        </div>
+                      </>
+                    )}
+
+                    {isActive && !isCancelled && !isReturning && (
                       <div className="action-grid">
                         {order.assignmentStatus === 'ASSIGNED' && (
                           <>
@@ -529,7 +707,15 @@ export default function App() {
                             <button className="btn btn-success" disabled={isBusy} onClick={() => setDeliveringOrder(order)}>
                               ✓ Giao xong
                             </button>
-                            <button className="btn btn-danger" disabled={isBusy} onClick={() => setFailingOrder(order)}>
+                            <button
+                              className="btn btn-danger"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setFailReasonCode(FAIL_REASON_OPTIONS[0].code)
+                                setCustomReason('')
+                                setFailingOrder(order)
+                              }}
+                            >
                               ✕ Thất bại
                             </button>
                           </>
@@ -592,28 +778,43 @@ export default function App() {
         />
       )}
 
+      {returningOrder && (
+        <DeliverPodSheet
+          order={returningOrder}
+          mode="return"
+          busy={busyId === returningOrder.orderId}
+          onCancel={() => setReturningOrder(null)}
+          onConfirm={handleConfirmReturn}
+        />
+      )}
+
       {failingOrder && (
         <div className="sheet-backdrop">
           <form className="sheet" onSubmit={handleConfirmFail}>
             <h3>Báo giao thất bại</h3>
             <p className="muted">{failingOrder.trackingNumber} (Lần {failingOrder.attemptCount + 1}/3)</p>
             <div className="reason-list">
-              {FAIL_REASONS.map((reason) => (
+              {FAIL_REASON_OPTIONS.map((opt) => (
                 <button
-                  key={reason}
+                  key={opt.code}
                   type="button"
-                  className={failReason === reason && !customReason ? 'active' : ''}
+                  className={failReasonCode === opt.code ? 'active' : ''}
                   onClick={() => {
-                    setFailReason(reason)
-                    setCustomReason('')
+                    setFailReasonCode(opt.code)
+                    if (opt.code !== 'OTHER') setError('')
                   }}
                 >
-                  {reason}
+                  {opt.label}
                 </button>
               ))}
             </div>
             <input
-              placeholder="Hoặc nhập lý do khác..."
+              placeholder={
+                failReasonCode === 'OTHER'
+                  ? 'Nhập lý do cụ thể (bắt buộc)...'
+                  : 'Ghi chú thêm cho điều phối (không bắt buộc)...'
+              }
+              required={failReasonCode === 'OTHER'}
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
             />

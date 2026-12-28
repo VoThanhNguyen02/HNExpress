@@ -58,7 +58,10 @@ export async function apiRequest(path, options = {}) {
       payload?.message ||
       (payload?.errors ? Object.values(payload.errors).flat().join(' ') : '') ||
       `Lỗi hệ thống (${response.status}).`
-    throw new Error(message)
+    const err = new Error(message)
+    err.status = response.status
+    err.data = payload
+    throw err
   }
 
   return payload

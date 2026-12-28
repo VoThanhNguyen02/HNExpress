@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HNExpress.Api.Contracts;
 using HNExpress.Api.Data;
 using HNExpress.Api.Models;
+using HNExpress.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace HNExpress.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/orders")]
-public class OrdersController(AppDbContext db) : ControllerBase
+public class OrdersController(AppDbContext db, RealtimeNotifier realtime) : ControllerBase
 {
     private static readonly string[] AllowedServices = ["STANDARD", "EXPRESS", "SAME_DAY"];
     private static readonly string[] AllowedStatuses =
@@ -276,6 +277,7 @@ public class OrdersController(AppDbContext db) : ControllerBase
         db.Orders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(order.Id, "created");
 
         return CreatedAtAction(nameof(GetById), new { id = order.Id }, new
         {
@@ -331,11 +333,15 @@ public class OrdersController(AppDbContext db) : ControllerBase
             Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
             CreatedAtUtc = now
         });
+        var affectedShipperUserIds = new List<ulong>();
         if (TerminalStatuses.Contains(newStatus))
         {
             var active = await db.ShipperAssignments
+                .Include(a => a.Shipper)
                 .Where(a => a.OrderId == id && (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"))
                 .ToListAsync(cancellationToken);
+
+            affectedShipperUserIds = active.Select(a => a.Shipper.UserId).Distinct().ToList();
 
             foreach (var assignment in active)
             {
@@ -360,6 +366,11 @@ public class OrdersController(AppDbContext db) : ControllerBase
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            order.Id,
+            newStatus == "CANCELLED" ? "order_cancelled" : "status_changed",
+            extraUserIds: affectedShipperUserIds,
+            includeShippersTopic: TerminalStatuses.Contains(newStatus));
 
         return Ok(new { order.Id, order.CurrentStatus, order.UpdatedAtUtc });
     }
@@ -396,6 +407,13 @@ public class OrdersController(AppDbContext db) : ControllerBase
             .Where(sid => sid != shipper.Id)
             .Distinct()
             .ToList();
+
+        var oldShipperUserIds = oldShipperIds.Count == 0
+            ? []
+            : await db.ShipperProfiles.AsNoTracking()
+                .Where(s => oldShipperIds.Contains(s.Id))
+                .Select(s => s.UserId)
+                .ToListAsync(cancellationToken);
 
         foreach (var item in activeAssignments)
         {
@@ -454,6 +472,11 @@ public class OrdersController(AppDbContext db) : ControllerBase
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await realtime.NotifyOrderChangedAsync(
+            order.Id,
+            "assigned",
+            extraUserIds: oldShipperUserIds.Append(shipper.UserId),
+            includeShippersTopic: true);
 
         return Ok(new
         {

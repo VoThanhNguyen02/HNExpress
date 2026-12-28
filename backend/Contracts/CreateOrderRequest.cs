@@ -43,13 +43,13 @@ public class CreateOrderRequest
     [StringLength(40)]
     public string ServiceType { get; set; } = "STANDARD";
 
-    [Range(0, 100000, ErrorMessage = "Trọng lượng không hợp lệ.")]
+    [Range(typeof(decimal), "0", "100000", ErrorMessage = "Trọng lượng phải từ 0 đến 100.000 kg.")]
     public decimal TotalWeight { get; set; }
 
-    [Range(0, 1000000000, ErrorMessage = "Cước phí không hợp lệ.")]
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "Cước phí phải từ 0 đến 1.000.000.000 ₫.")]
     public decimal ShippingFee { get; set; }
 
-    [Range(0, 1000000000, ErrorMessage = "Tiền COD không hợp lệ.")]
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "Tiền COD phải từ 0 đến 1.000.000.000 ₫.")]
     public decimal CodAmount { get; set; }
 
     [StringLength(1000)]
@@ -62,6 +62,6 @@ public class CreateOrderRequest
     [Range(1, 10000, ErrorMessage = "Số lượng phải lớn hơn 0.")]
     public uint Quantity { get; set; } = 1;
 
-    [Range(0, 1000000000, ErrorMessage = "Giá trị khai báo không hợp lệ.")]
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "Giá trị khai báo phải từ 0 đến 1.000.000.000 ₫.")]
     public decimal DeclaredValue { get; set; }
 }

@@ -31,6 +31,8 @@ function AdminLayout({
       <div className="admin-main">
         <Header
           onMenu={() => setSidebarOpen(true)}
+          currentPage={currentPage}
+          onPageChange={onPageChange}
           user={user}
           onLogout={onLogout}
           onOpenProfile={onOpenProfile}
