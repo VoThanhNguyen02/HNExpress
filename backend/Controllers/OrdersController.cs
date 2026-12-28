@@ -173,7 +173,26 @@ public class OrdersController(AppDbContext db) : ControllerBase
             })
             .ToListAsync(cancellationToken);
 
-        return Ok(new { order, assignedShipper, routes });
+        var deliveryAttempts = await db.DeliveryAttempts.AsNoTracking()
+            .Where(d => d.OrderId == id)
+            .OrderByDescending(d => d.AttemptNumber)
+            .Select(d => new
+            {
+                d.Id,
+                d.AttemptNumber,
+                d.Result,
+                d.FailureReason,
+                d.ProofImageUrl,
+                d.SignatureUrl,
+                d.Latitude,
+                d.Longitude,
+                d.AttemptedAtUtc,
+                ShipperCode = d.Shipper.ShipperCode,
+                ShipperName = d.Shipper.User.FullName
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new { order, assignedShipper, routes, deliveryAttempts });
 
     }
 
@@ -183,7 +202,15 @@ public class OrdersController(AppDbContext db) : ControllerBase
     {
         var userId = GetCurrentUserId();
         if (userId is null) return Unauthorized();
-
+        var hasPhone = await db.Users.AsNoTracking()
+        .Where(u => u.Id == userId.Value)
+        .Select(u => u.Phone)
+        .SingleOrDefaultAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(hasPhone))
+            return BadRequest(new
+            {
+                message = "Vui lòng cập nhật số điện thoại trong Hồ sơ cá nhân trước khi tạo đơn hàng."
+            });
         var serviceType = request.ServiceType.Trim().ToUpperInvariant();
         if (!AllowedServices.Contains(serviceType))
             return BadRequest(new { message = "Loại dịch vụ chỉ hỗ trợ STANDARD, EXPRESS hoặc SAME_DAY." });
@@ -364,10 +391,34 @@ public class OrdersController(AppDbContext db) : ControllerBase
             .Where(a => a.OrderId == id && (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"))
             .ToListAsync(cancellationToken);
 
+        var oldShipperIds = activeAssignments
+            .Select(a => a.ShipperId)
+            .Where(sid => sid != shipper.Id)
+            .Distinct()
+            .ToList();
+
         foreach (var item in activeAssignments)
         {
             item.AssignmentStatus = "CANCELLED";
             item.CompletedAtUtc = now;
+        }
+
+        foreach (var oldShipperId in oldShipperIds)
+        {
+            var hasOtherActive = await db.ShipperAssignments.AnyAsync(
+                a => a.ShipperId == oldShipperId &&
+                     a.OrderId != order.Id &&
+                     (a.AssignmentStatus == "ASSIGNED" || a.AssignmentStatus == "ACCEPTED"),
+                cancellationToken);
+            if (!hasOtherActive)
+            {
+                var oldShipper = await db.ShipperProfiles
+                    .SingleOrDefaultAsync(s => s.Id == oldShipperId, cancellationToken);
+                if (oldShipper is not null && oldShipper.WorkingStatus == "BUSY")
+                {
+                    oldShipper.WorkingStatus = "AVAILABLE";
+                }
+            }
         }
 
         db.ShipperAssignments.Add(new ShipperAssignment

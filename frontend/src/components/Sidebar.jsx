@@ -9,23 +9,54 @@ const navigation = [
   { id: 'customers', icon: '♧', label: 'Khách hàng' },
   { id: 'cod', icon: '₫', label: 'COD & Đối soát' },
   { id: 'reports', icon: '◫', label: 'Báo cáo' },
+  { id: 'users', icon: '⚙', label: 'Tài khoản & quyền', adminOnly: true },
 ]
 
-function Sidebar({ open, collapsed, onClose, onToggleCollapsed, currentPage, onPageChange, user, onLogout }) {
-  const initials = user?.name?.split(' ').slice(-2).map((part) => part[0]).join('').toUpperCase() || 'NV'
+function Sidebar({
+  open,
+  collapsed,
+  onClose,
+  onToggleCollapsed,
+  currentPage,
+  onPageChange,
+  user,
+  onLogout,
+}) {
+  const initials =
+    user?.name
+      ?.split(' ')
+      .slice(-2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'NV'
+  const isAdmin = (user?.roles || []).includes('ADMIN')
+  const visibleNavigation = navigation.filter(
+    (item) => !item.adminOnly || isAdmin,
+  )
 
   function handleNavigation(pageId) {
-    if (navigation.some((item) => item.id === pageId)) onPageChange(pageId)
+    if (visibleNavigation.some((item) => item.id === pageId))
+      onPageChange(pageId)
     onClose()
   }
   return (
     <>
-      {open && <button className="sidebar-backdrop" aria-label="Đóng menu" onClick={onClose} />}
-      <aside className={`sidebar ${open ? 'sidebar--open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
+      {open && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Đóng menu"
+          onClick={onClose}
+        />
+      )}
+      <aside
+        className={`sidebar ${open ? 'sidebar--open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}
+      >
         <button
           className="sidebar-collapse-button"
           type="button"
-          aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+          aria-label={
+            collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
+          }
           title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
           onClick={onToggleCollapsed}
         >
@@ -39,12 +70,43 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapsed, currentPage, onP
         </div>
         <div className="sidebar-section-label">QUẢN LÝ HỆ THỐNG</div>
         <nav className="sidebar-nav">
-          {navigation.map((item) => <button key={item.id} className={currentPage === item.id ? 'active' : ''} title={collapsed ? item.label : undefined} onClick={() => handleNavigation(item.id)}><span className="nav-icon">{item.icon}</span><span className="nav-label">{item.label}</span></button>)}
+          {visibleNavigation.map((item) => (
+            <button
+              key={item.id}
+              className={currentPage === item.id ? 'active' : ''}
+              title={collapsed ? item.label : undefined}
+              onClick={() => handleNavigation(item.id)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-label">{item.label}</span>
+            </button>
+          ))}
         </nav>
         <div className="sidebar-footer">
-          <div className="user-avatar">{initials}</div>
-          <div><strong>{user?.name || 'Nguyễn Văn A'}</strong><small>{user?.role || 'Administrator'}</small></div>
-          <button className="sidebar-logout" type="button" title="Đăng xuất" aria-label="Đăng xuất" onClick={onLogout}>↪</button>
+          <div className="user-avatar">
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user?.name || 'Avatar'}
+                className="avatar-photo"
+              />
+            ) : (
+              initials
+            )}
+          </div>
+          <div>
+            <strong>{user?.name || 'Nguyễn Văn A'}</strong>
+            <small>{user?.role || 'Administrator'}</small>
+          </div>
+          <button
+            className="sidebar-logout"
+            type="button"
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            onClick={onLogout}
+          >
+            ↪
+          </button>
         </div>
       </aside>
     </>

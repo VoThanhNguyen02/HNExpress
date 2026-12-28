@@ -60,6 +60,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
              .HasColumnName("phone")
              .HasMaxLength(20);
 
+            entity.Property(user => user.AvatarUrl)
+             .HasColumnName("avatar_url")
+             .HasColumnType("mediumtext");
+
             entity.Property(user => user.PasswordHash)
              .HasColumnName("password_hash")
              .HasMaxLength(500);
@@ -368,7 +372,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.AttemptNumber).HasColumnName("attempt_number").HasColumnType("tinyint unsigned");
             entity.Property(x => x.Result).HasColumnName("result").HasMaxLength(30);
             entity.Property(x => x.FailureReason).HasColumnName("failure_reason").HasMaxLength(500);
-            entity.Property(x => x.ProofImageUrl).HasColumnName("proof_image_url").HasMaxLength(1000);
+            entity.Property(x => x.ProofImageUrl).HasColumnName("proof_image_url").HasColumnType("mediumtext");
+            entity.Property(x => x.SignatureUrl).HasColumnName("signature_url").HasColumnType("mediumtext");
             entity.Property(x => x.Latitude).HasColumnName("latitude").HasColumnType("decimal(10,7)");
             entity.Property(x => x.Longitude).HasColumnName("longitude").HasColumnType("decimal(10,7)");
             entity.Property(x => x.AttemptedAtUtc).HasColumnName("attempted_at_utc");

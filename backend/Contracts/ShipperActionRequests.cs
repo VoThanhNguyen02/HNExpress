@@ -7,8 +7,9 @@ public class ShipperDeliverRequest
     [StringLength(1000)]
     public string? Note { get; set; }
 
-    [StringLength(1000)]
     public string? ProofImageUrl { get; set; }
+
+    public string? SignatureUrl { get; set; }
 
     [Range(-90, 90)]
     public decimal? Latitude { get; set; }

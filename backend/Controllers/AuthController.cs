@@ -393,6 +393,7 @@ public class AuthController(
                 user.FullName,
                 user.Email,
                 user.Phone,
+                user.AvatarUrl,
                 roles
             }
         });

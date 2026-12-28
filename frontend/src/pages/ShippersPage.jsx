@@ -10,7 +10,7 @@ const statusOptions = [
 ]
 
 const defaultShipperAppUrl =
-  import.meta.env.VITE_SHIPPER_APP_URL || 'http://192.168.1.96:5174'
+  import.meta.env.VITE_SHIPPER_APP_URL || 'http://192.168.1.72:5174'
 
 export default function ShippersPage() {
   const [shippers, setShippers] = useState([])
@@ -118,9 +118,12 @@ export default function ShippersPage() {
     setError('')
     setCopied(false)
     try {
-      const result = await apiRequest(`/api/shippers/${shipperId}/activation-qr`, {
-        method: 'POST',
-      })
+      const result = await apiRequest(
+        `/api/shippers/${shipperId}/activation-qr`,
+        {
+          method: 'POST',
+        },
+      )
       setQrState({ ...result, shipperId })
     } catch (err) {
       setError(err.message)
@@ -199,12 +202,16 @@ export default function ShippersPage() {
               <input
                 placeholder="Phương tiện (vd: Xe máy)"
                 value={form.vehicleType}
-                onChange={(e) => setForm({ ...form, vehicleType: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, vehicleType: e.target.value })
+                }
               />
               <input
                 placeholder="Biển số xe (vd: 59X1-12345)"
                 value={form.licensePlate}
-                onChange={(e) => setForm({ ...form, licensePlate: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, licensePlate: e.target.value })
+                }
               />
             </div>
             <button className="primary-button" type="submit" disabled={saving}>
@@ -307,25 +314,43 @@ export default function ShippersPage() {
       </article>
 
       {qrState && (
-        <div className="shipment-modal-overlay" onClick={() => setQrState(null)}>
-          <div className="shipment-modal" onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center', maxWidth: 420 }}>
+        <div
+          className="shipment-modal-overlay"
+          onClick={() => setQrState(null)}
+        >
+          <div
+            className="shipment-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{ textAlign: 'center', maxWidth: 420 }}
+          >
             <h3>QR kích hoạt Shipper</h3>
             <p style={{ margin: '4px 0 8px', color: '#475569' }}>
               <strong>{qrState.shipperCode}</strong> · {qrState.fullName}
             </p>
             <p style={{ fontSize: 12, color: '#dc2626', margin: '0 0 10px' }}>
-              Mã dùng đúng 1 lần — shipper đặt mật khẩu xong sẽ tự hết hạn (tối đa 24h).
+              Mã dùng đúng 1 lần — shipper đặt mật khẩu xong sẽ tự hết hạn (tối
+              đa 24h).
             </p>
 
             {qrDataUrl && (
               <img
                 src={qrDataUrl}
                 alt="QR kích hoạt tài khoản shipper"
-                style={{ width: 240, height: 240, margin: '0 auto 10px', display: 'block', borderRadius: 12, border: '1px solid #e2e8f0' }}
+                style={{
+                  width: 240,
+                  height: 240,
+                  margin: '0 auto 10px',
+                  display: 'block',
+                  borderRadius: 12,
+                  border: '1px solid #e2e8f0',
+                }}
               />
             )}
 
-            <label className="filter-field" style={{ textAlign: 'left', marginBottom: 8 }}>
+            <label
+              className="filter-field"
+              style={{ textAlign: 'left', marginBottom: 8 }}
+            >
               <span>Địa chỉ App Shipper</span>
               <input
                 value={appBaseUrl}
@@ -337,7 +362,14 @@ export default function ShippersPage() {
             <input
               readOnly
               value={fullActivationUrl}
-              style={{ width: '100%', fontSize: 11, padding: 6, marginBottom: 10, borderRadius: 6, border: '1px solid #cbd5e1' }}
+              style={{
+                width: '100%',
+                fontSize: 11,
+                padding: 6,
+                marginBottom: 10,
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+              }}
             />
 
             <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
@@ -349,14 +381,33 @@ export default function ShippersPage() {
               ).toLocaleString('vi-VN')}
             </p>
 
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="secondary-button" onClick={handleCopyLink}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+              }}
+            >
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={handleCopyLink}
+              >
                 {copied ? 'Đã copy!' : 'Copy link'}
               </button>
-              <button type="button" className="primary-button" onClick={() => handleGenerateQr(qrState.shipperId)}>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => handleGenerateQr(qrState.shipperId)}
+              >
                 Cấp lại mã mới
               </button>
-              <button type="button" className="secondary-button" onClick={() => setQrState(null)}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setQrState(null)}
+              >
                 Đóng
               </button>
             </div>

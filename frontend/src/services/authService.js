@@ -11,7 +11,11 @@ export function getStoredSession() {
 
   try {
     const session = JSON.parse(rawSession)
-    const payload = JSON.parse(atob(session.accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    const payload = JSON.parse(
+      atob(
+        session.accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'),
+      ),
+    )
     if (!payload.exp || payload.exp * 1000 <= Date.now()) {
       logout()
       return null
@@ -51,6 +55,7 @@ export async function login({ email, password, remember }) {
       name: data.user.fullName,
       email: data.user.email,
       phone: data.user.phone,
+      avatarUrl: data.user.avatarUrl || null,
       role: data.user.roles?.[0] || 'CUSTOMER',
       roles: data.user.roles || [],
     },
@@ -133,7 +138,9 @@ export async function verifyEmail({ email, code }) {
       : null
 
     throw new Error(
-      data.message || validationMessage || 'Mã xác minh không hợp lệ hoặc đã hết hạn.',
+      data.message ||
+        validationMessage ||
+        'Mã xác minh không hợp lệ hoặc đã hết hạn.',
     )
   }
 
@@ -268,4 +275,19 @@ export async function resetPassword({
 export function logout() {
   localStorage.removeItem(LOCAL_SESSION_KEY)
   sessionStorage.removeItem(TEMP_SESSION_KEY)
+}
+
+export function updateStoredUser(partial) {
+  const key = localStorage.getItem(LOCAL_SESSION_KEY)
+    ? LOCAL_SESSION_KEY
+    : sessionStorage.getItem(TEMP_SESSION_KEY)
+      ? TEMP_SESSION_KEY
+      : null
+  if (!key) return null
+
+  const storage = key === LOCAL_SESSION_KEY ? localStorage : sessionStorage
+  const session = JSON.parse(storage.getItem(key))
+  const updated = { ...session, user: { ...session.user, ...partial } }
+  storage.setItem(key, JSON.stringify(updated))
+  return updated
 }

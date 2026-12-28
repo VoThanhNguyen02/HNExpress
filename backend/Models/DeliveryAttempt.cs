@@ -16,6 +16,8 @@ public class DeliveryAttempt
 
     public string? ProofImageUrl { get; set; }
 
+    public string? SignatureUrl { get; set; }
+
     public decimal? Latitude { get; set; }
 
     public decimal? Longitude { get; set; }

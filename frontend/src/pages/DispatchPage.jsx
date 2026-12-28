@@ -1,91 +1,370 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { apiRequest } from '../services/apiClient.js'
+import StatusBadge from '../components/StatusBadge.jsx'
 
-const waitingOrders = [
-  { code: 'HNEXP0000130', route: 'HCM → Hà Nội', hub: 'Kho HCM - 01', cod: 520000, priority: 'Gấp' },
-  { code: 'HNEXP0000131', route: 'HCM → Đà Nẵng', hub: 'Kho HCM - 01', cod: 180000, priority: 'Thường' },
-  { code: 'HNEXP0000132', route: 'Hà Nội → Hải Phòng', hub: 'Kho Hà Nội - 02', cod: 0, priority: 'Thường' },
-  { code: 'HNEXP0000133', route: 'HCM → Cần Thơ', hub: 'Kho HCM - 01', cod: 340000, priority: 'Gấp' },
+const waitingStatuses = [
+  'CREATED',
+  'WAITING_PICKUP',
+  'AT_DESTINATION_WAREHOUSE',
+  'DELIVERY_FAILED',
+]
+const activeStatuses = [
+  'PICKED_UP',
+  'AT_ORIGIN_WAREHOUSE',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
 ]
 
-const shippers = [
-  { id: 1, name: 'Nguyễn Văn A', area: 'Quận 1, Quận 3', current: 8, capacity: 12, status: 'Sẵn sàng' },
-  { id: 2, name: 'Trần Văn B', area: 'Tân Bình, Phú Nhuận', current: 10, capacity: 12, status: 'Đang giao' },
-  { id: 3, name: 'Lê Văn C', area: 'Bình Thạnh, Gò Vấp', current: 6, capacity: 10, status: 'Sẵn sàng' },
-  { id: 4, name: 'Phạm Văn D', area: 'Quận 7, Nhà Bè', current: 12, capacity: 12, status: 'Đầy tải' },
-]
+const shipperStatusLabels = {
+  AVAILABLE: 'Sẵn sàng',
+  BUSY: 'Đang giao',
+  OFFLINE: 'Ngoại tuyến',
+  SUSPENDED: 'Tạm khóa',
+}
 
-function DispatchPage() {
-  const [selectedOrder, setSelectedOrder] = useState('')
-  const [selectedShipper, setSelectedShipper] = useState('')
-  const [hub, setHub] = useState('all')
+function DispatchPage({ user, onCreateOrder, onViewShippers }) {
+  const roles = user?.roles || []
+  const isStaff = roles.some((r) =>
+    ['ADMIN', 'DISPATCHER', 'WAREHOUSE_STAFF'].includes(r),
+  )
+  const canAssign = roles.some((r) => ['ADMIN', 'DISPATCHER'].includes(r))
+
+  const [orders, setOrders] = useState([])
+  const [shippers, setShippers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedOrderId, setSelectedOrderId] = useState('')
+  const [selectedShipperId, setSelectedShipperId] = useState('')
+  const [serviceFilter, setServiceFilter] = useState('all')
   const [message, setMessage] = useState('')
+  const [assigning, setAssigning] = useState(false)
 
-  const visibleOrders = useMemo(
-    () => waitingOrders.filter((order) => hub === 'all' || order.hub === hub),
-    [hub],
+  async function loadData() {
+    setError('')
+    try {
+      const [orderList, shipperList] = await Promise.all([
+        apiRequest('/api/orders?page=1&pageSize=100'),
+        apiRequest('/api/shippers'),
+      ])
+      setOrders(orderList)
+      setShippers(shipperList)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (isStaff) loadData()
+    else setLoading(false)
+  }, [isStaff])
+
+  const waitingOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          waitingStatuses.includes(order.currentStatus) &&
+          (serviceFilter === 'all' || order.serviceType === serviceFilter),
+      ),
+    [orders, serviceFilter],
   )
 
-  function assignOrder() {
-    if (!selectedOrder || !selectedShipper) {
+  const selectedOrder = orders.find(
+    (o) => String(o.id) === String(selectedOrderId),
+  )
+  const availableShippers = shippers.filter(
+    (s) => s.workingStatus !== 'SUSPENDED',
+  )
+  const readyCount = shippers.filter(
+    (s) => s.workingStatus === 'AVAILABLE',
+  ).length
+  const activeOrdersCount = orders.filter((o) =>
+    activeStatuses.includes(o.currentStatus),
+  ).length
+  const failedCount = orders.filter(
+    (o) => o.currentStatus === 'DELIVERY_FAILED',
+  ).length
+
+  async function assignOrder() {
+    if (!canAssign) {
+      setMessage('Chỉ ADMIN hoặc DISPATCHER mới được phân công shipper.')
+      return
+    }
+    if (!selectedOrderId || !selectedShipperId) {
       setMessage('Vui lòng chọn một đơn hàng và một shipper.')
       return
     }
-    const shipper = shippers.find((item) => item.id === Number(selectedShipper))
-    setMessage(`Đã phân đơn ${selectedOrder} cho ${shipper.name}.`)
+    setAssigning(true)
+    setMessage('')
+    try {
+      await apiRequest(`/api/orders/${selectedOrderId}/assign-shipper`, {
+        method: 'POST',
+        body: JSON.stringify({ shipperId: Number(selectedShipperId) }),
+      })
+      const shipper = shippers.find(
+        (s) => String(s.id) === String(selectedShipperId),
+      )
+      setMessage(
+        `Đã phân đơn ${selectedOrder?.trackingNumber || ''} cho ${shipper?.fullName || 'shipper'}.`,
+      )
+      setSelectedOrderId('')
+      setSelectedShipperId('')
+      await loadData()
+    } catch (err) {
+      setMessage(err.message)
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  if (!isStaff) {
+    return (
+      <section className="dispatch-page">
+        <article className="panel">
+          <h3>Không có quyền truy cập</h3>
+          <p>Trang Điều phối chỉ dành cho nhân viên vận hành.</p>
+        </article>
+      </section>
+    )
   }
 
   return (
     <section className="dispatch-page">
       <div className="page-heading">
-        <div><h2>Điều phối đơn hàng</h2><p>Phân công đơn theo kho, tuyến đường và tải của shipper</p></div>
-        <button className="primary-button">+ Tạo chuyến giao</button>
+        <div>
+          <h2>Điều phối đơn hàng</h2>
+          <p>Phân công đơn hàng thực tế và theo dõi tải của shipper</p>
+        </div>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={onCreateOrder}
+        >
+          + Tạo đơn hàng
+        </button>
       </div>
+
+      {error && (
+        <p className="login-error" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="dispatch-stats">
-        <article><span className="dispatch-stat-icon blue">▤</span><div><small>Chờ phân công</small><strong>48</strong></div><em>+6 hôm nay</em></article>
-        <article><span className="dispatch-stat-icon purple">⌁</span><div><small>Đang thực hiện</small><strong>126</strong></div><em>12 tuyến</em></article>
-        <article><span className="dispatch-stat-icon green">♙</span><div><small>Shipper sẵn sàng</small><strong>32</strong></div><em>trên 46 người</em></article>
-        <article><span className="dispatch-stat-icon orange">◷</span><div><small>Đơn sắp trễ SLA</small><strong>9</strong></div><em className="danger-text">Cần xử lý</em></article>
+        <article>
+          <span className="dispatch-stat-icon blue">▤</span>
+          <div>
+            <small>Chờ điều phối</small>
+            <strong>{waitingOrders.length}</strong>
+          </div>
+          <em>dữ liệu thật</em>
+        </article>
+        <article>
+          <span className="dispatch-stat-icon purple">⌁</span>
+          <div>
+            <small>Đang vận chuyển</small>
+            <strong>{activeOrdersCount}</strong>
+          </div>
+          <em>trên {orders.length} đơn</em>
+        </article>
+        <article>
+          <span className="dispatch-stat-icon green">♙</span>
+          <div>
+            <small>Shipper sẵn sàng</small>
+            <strong>{readyCount}</strong>
+          </div>
+          <em>trên {shippers.length} người</em>
+        </article>
+        <article>
+          <span className="dispatch-stat-icon orange">◷</span>
+          <div>
+            <small>Giao thất bại</small>
+            <strong>{failedCount}</strong>
+          </div>
+          <em className="danger-text">Cần xử lý</em>
+        </article>
       </div>
 
-      <div className="dispatch-layout">
-        <article className="panel dispatch-orders-panel">
-          <div className="panel-heading"><div><h3>Đơn chờ phân công</h3><p>Chọn một đơn để tiến hành điều phối</p></div><span className="panel-chip">{visibleOrders.length} đơn</span></div>
-          <div className="dispatch-filter-row">
-            <label><span>Kho / Bưu cục</span><select value={hub} onChange={(event) => setHub(event.target.value)}><option value="all">Tất cả kho</option><option value="Kho HCM - 01">Kho HCM - 01</option><option value="Kho Hà Nội - 02">Kho Hà Nội - 02</option></select></label>
-            <label><span>Tuyến đường</span><select><option>Tất cả tuyến</option><option>HCM → Hà Nội</option><option>HCM → Đà Nẵng</option></select></label>
-          </div>
-          <div className="dispatch-order-list">
-            {visibleOrders.map((order) => (
-              <label key={order.code} className={`dispatch-order ${selectedOrder === order.code ? 'selected' : ''}`}>
-                <input type="radio" name="dispatch-order" value={order.code} checked={selectedOrder === order.code} onChange={(event) => setSelectedOrder(event.target.value)} />
-                <div><strong>{order.code}</strong><span>{order.route}</span></div>
-                <div><small>{order.hub}</small><strong>{order.cod.toLocaleString('vi-VN')} ₫ COD</strong></div>
-                <span className={`priority priority-${order.priority === 'Gấp' ? 'urgent' : 'normal'}`}>{order.priority}</span>
+      {loading ? (
+        <article className="panel">
+          <p>Đang tải dữ liệu điều phối...</p>
+        </article>
+      ) : (
+        <div className="dispatch-layout">
+          <article className="panel dispatch-orders-panel">
+            <div className="panel-heading">
+              <div>
+                <h3>Đơn cần phân công</h3>
+                <p>Chọn một đơn để gán shipper</p>
+              </div>
+              <span className="panel-chip">{waitingOrders.length} đơn</span>
+            </div>
+            <div className="dispatch-filter-row">
+              <label>
+                <span>Loại dịch vụ</span>
+                <select
+                  value={serviceFilter}
+                  onChange={(e) => setServiceFilter(e.target.value)}
+                >
+                  <option value="all">Tất cả dịch vụ</option>
+                  <option value="SAME_DAY">Hỏa tốc</option>
+                  <option value="EXPRESS">Nhanh</option>
+                  <option value="STANDARD">Tiêu chuẩn</option>
+                </select>
               </label>
-            ))}
-          </div>
-        </article>
+            </div>
+            <div className="dispatch-order-list">
+              {waitingOrders.length === 0 ? (
+                <p style={{ padding: '12px 0' }}>
+                  Hiện không có đơn nào chờ điều phối.
+                </p>
+              ) : (
+                waitingOrders.map((order) => (
+                  <label
+                    key={order.id}
+                    className={`dispatch-order ${String(selectedOrderId) === String(order.id) ? 'selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="dispatch-order"
+                      value={order.id}
+                      checked={String(selectedOrderId) === String(order.id)}
+                      onChange={(e) => setSelectedOrderId(e.target.value)}
+                    />
+                    <div>
+                      <strong>{order.trackingNumber}</strong>
+                      <span>
+                        {order.receiverName} · {order.receiverAddress}
+                      </span>
+                    </div>
+                    <div>
+                      <small>{order.serviceType}</small>
+                      <strong>
+                        {Number(order.codAmount).toLocaleString('vi-VN')} ₫ COD
+                      </strong>
+                    </div>
+                    <StatusBadge status={order.currentStatus} />
+                  </label>
+                ))
+              )}
+            </div>
+          </article>
 
-        <article className="panel dispatch-assign-panel">
-          <div className="panel-heading"><div><h3>Phân công shipper</h3><p>Chọn người phù hợp với tuyến giao</p></div></div>
-          <label className="assign-field"><span>Đơn đã chọn</span><strong>{selectedOrder || 'Chưa chọn đơn'}</strong></label>
-          <label className="assign-field"><span>Chọn shipper</span><select value={selectedShipper} onChange={(event) => setSelectedShipper(event.target.value)}><option value="">Chọn shipper</option>{shippers.filter((shipper) => shipper.status !== 'Đầy tải').map((shipper) => <option key={shipper.id} value={shipper.id}>{shipper.name} — {shipper.current}/{shipper.capacity} đơn</option>)}</select></label>
-          <label className="assign-field"><span>Ghi chú điều phối</span><textarea rows="4" placeholder="Nhập ghi chú cho shipper..." /></label>
-          {message && <p className={`assign-message ${message.startsWith('Đã') ? 'success' : ''}`}>{message}</p>}
-          <button className="primary-button assign-button" onClick={assignOrder}>Phân đơn</button>
-        </article>
+          <article className="panel dispatch-assign-panel">
+            <div className="panel-heading">
+              <div>
+                <h3>Phân công shipper</h3>
+                <p>Gán trực tiếp vào hệ thống</p>
+              </div>
+            </div>
+            <label className="assign-field">
+              <span>Đơn đã chọn</span>
+              <strong>
+                {selectedOrder?.trackingNumber || 'Chưa chọn đơn'}
+              </strong>
+            </label>
+            <label className="assign-field">
+              <span>Chọn shipper</span>
+              <select
+                value={selectedShipperId}
+                onChange={(e) => setSelectedShipperId(e.target.value)}
+              >
+                <option value="">Chọn shipper</option>
+                {availableShippers.map((shipper) => (
+                  <option key={shipper.id} value={shipper.id}>
+                    {shipper.shipperCode} - {shipper.fullName} (
+                    {shipperStatusLabels[shipper.workingStatus] ||
+                      shipper.workingStatus}{' '}
+                    · {shipper.activeOrders} đơn)
+                  </option>
+                ))}
+              </select>
+            </label>
+            {message && (
+              <p
+                className={`assign-message ${message.startsWith('Đã') ? 'success' : ''}`}
+              >
+                {message}
+              </p>
+            )}
+            <button
+              className="primary-button assign-button"
+              type="button"
+              disabled={assigning || !canAssign}
+              onClick={assignOrder}
+            >
+              {assigning ? 'Đang phân công...' : 'Phân đơn'}
+            </button>
+          </article>
 
-        <article className="panel dispatch-shippers-panel">
-          <div className="panel-heading"><div><h3>Shipper đang hoạt động</h3><p>Theo dõi tải giao hàng hiện tại</p></div><button className="text-button">Xem tất cả →</button></div>
-          <div className="shipper-capacity-list">
-            {shippers.map((shipper) => {
-              const percent = Math.round((shipper.current / shipper.capacity) * 100)
-              return <div key={shipper.id} className="shipper-capacity"><div className="shipper-avatar">{shipper.name.split(' ').slice(-2).map((word) => word[0]).join('')}</div><div className="shipper-info"><strong>{shipper.name}</strong><span>{shipper.area}</span><div className="capacity-track"><i style={{ width: `${percent}%` }} /></div></div><div className="capacity-value"><strong>{shipper.current}/{shipper.capacity}</strong><span className={`shipper-state state-${shipper.status === 'Sẵn sàng' ? 'ready' : shipper.status === 'Đầy tải' ? 'full' : 'busy'}`}>{shipper.status}</span></div></div>
-            })}
-          </div>
-        </article>
-      </div>
+          <article className="panel dispatch-shippers-panel">
+            <div className="panel-heading">
+              <div>
+                <h3>Shipper đang hoạt động</h3>
+                <p>Theo dõi số đơn hiện tại</p>
+              </div>
+              <button
+                className="text-button"
+                type="button"
+                onClick={onViewShippers}
+              >
+                Xem tất cả →
+              </button>
+            </div>
+            <div className="shipper-capacity-list">
+              {shippers.length === 0 ? (
+                <p>Chưa có shipper nào.</p>
+              ) : (
+                shippers.map((shipper) => {
+                  const capacity = 12
+                  const percent = Math.min(
+                    Math.round((shipper.activeOrders / capacity) * 100),
+                    100,
+                  )
+                  const stateClass =
+                    shipper.workingStatus === 'AVAILABLE'
+                      ? 'ready'
+                      : shipper.workingStatus === 'SUSPENDED'
+                        ? 'full'
+                        : 'busy'
+                  return (
+                    <div key={shipper.id} className="shipper-capacity">
+                      <div className="shipper-avatar">
+                        {shipper.fullName
+                          .split(' ')
+                          .slice(-2)
+                          .map((word) => word[0])
+                          .join('')
+                          .toUpperCase()}
+                      </div>
+                      <div className="shipper-info">
+                        <strong>{shipper.fullName}</strong>
+                        <span>
+                          {shipper.shipperCode} ·{' '}
+                          {shipper.vehicleType || 'Xe máy'}
+                        </span>
+                        <div className="capacity-track">
+                          <i style={{ width: `${percent}%` }} />
+                        </div>
+                      </div>
+                      <div className="capacity-value">
+                        <strong>
+                          {shipper.activeOrders}/{capacity}
+                        </strong>
+                        <span className={`shipper-state state-${stateClass}`}>
+                          {shipperStatusLabels[shipper.workingStatus] ||
+                            shipper.workingStatus}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </article>
+        </div>
+      )}
     </section>
   )
 }

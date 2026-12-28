@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 
-function UserMenu({ user, onLogout }) {
+function UserMenu({ user, onLogout, onOpenProfile, onOpenChangePassword }) {
   const [open, setOpen] = useState(false)
   const menuRef = useRef(null)
-  const initials = user?.name?.split(' ').slice(-2).map((part) => part[0]).join('').toUpperCase() || 'NV'
+  const initials =
+    user?.name
+      ?.split(' ')
+      .slice(-2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'NV'
 
   useEffect(() => {
     function handlePointerDown(event) {
@@ -37,13 +43,31 @@ function UserMenu({ user, onLogout }) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        {initials}
+        {user?.avatarUrl ? (
+          <img
+            src={user.avatarUrl}
+            alt={user?.name || 'Avatar'}
+            className="avatar-photo"
+          />
+        ) : (
+          initials
+        )}
       </button>
 
       {open && (
         <div className="user-menu-popover" role="menu">
           <div className="user-menu-profile">
-            <div className="user-menu-avatar">{initials}</div>
+            <div className="user-menu-avatar">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user?.name || 'Avatar'}
+                  className="avatar-photo"
+                />
+              ) : (
+                initials
+              )}
+            </div>
             <div>
               <strong>{user?.name || 'Nguyễn Văn A'}</strong>
               <span>{user?.email || 'admin@hnexpress.vn'}</span>
@@ -52,12 +76,37 @@ function UserMenu({ user, onLogout }) {
           </div>
 
           <div className="user-menu-items">
-            <button type="button" role="menuitem" disabled><span>♙</span> Thông tin tài khoản <small>Sắp có</small></button>
-            <button type="button" role="menuitem" disabled><span>♢</span> Đổi mật khẩu <small>Sắp có</small></button>
-            <button type="button" role="menuitem" disabled><span>⚙</span> Cài đặt <small>Sắp có</small></button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onOpenProfile?.()
+              }}
+            >
+              <span>♙</span> Thông tin tài khoản
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onOpenChangePassword?.()
+              }}
+            >
+              <span>♢</span> Đổi mật khẩu
+            </button>
+            <button type="button" role="menuitem" disabled>
+              <span>⚙</span> Cài đặt <small>Sắp có</small>
+            </button>
           </div>
 
-          <button className="user-menu-logout" type="button" role="menuitem" onClick={handleLogout}>
+          <button
+            className="user-menu-logout"
+            type="button"
+            role="menuitem"
+            onClick={handleLogout}
+          >
             <span>↪</span> Đăng xuất
           </button>
         </div>

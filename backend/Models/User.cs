@@ -10,6 +10,8 @@ public class User
 
     public string? Phone { get; set; }
 
+    public string? AvatarUrl { get; set; }
+
     public string PasswordHash { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;

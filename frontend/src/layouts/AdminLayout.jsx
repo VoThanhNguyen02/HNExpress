@@ -2,12 +2,22 @@ import { useState } from 'react'
 import Header from '../components/Header.jsx'
 import Sidebar from '../components/Sidebar.jsx'
 
-function AdminLayout({ children, currentPage, onPageChange, user, onLogout }) {
+function AdminLayout({
+  children,
+  currentPage,
+  onPageChange,
+  user,
+  onLogout,
+  onOpenProfile,
+  onOpenChangePassword,
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   return (
-    <div className={`admin-shell ${sidebarCollapsed ? 'admin-shell--sidebar-collapsed' : ''}`}>
+    <div
+      className={`admin-shell ${sidebarCollapsed ? 'admin-shell--sidebar-collapsed' : ''}`}
+    >
       <Sidebar
         open={sidebarOpen}
         collapsed={sidebarCollapsed}
@@ -19,7 +29,13 @@ function AdminLayout({ children, currentPage, onPageChange, user, onLogout }) {
         onLogout={onLogout}
       />
       <div className="admin-main">
-        <Header onMenu={() => setSidebarOpen(true)} user={user} onLogout={onLogout} />
+        <Header
+          onMenu={() => setSidebarOpen(true)}
+          user={user}
+          onLogout={onLogout}
+          onOpenProfile={onOpenProfile}
+          onOpenChangePassword={onOpenChangePassword}
+        />
         <main className="dashboard-content">{children}</main>
       </div>
     </div>

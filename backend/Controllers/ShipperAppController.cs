@@ -18,6 +18,31 @@ namespace HNExpress.Api.Controllers;
 public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwordHasher) : ControllerBase
 {
     private static readonly string[] TerminalStatuses = ["DELIVERED", "RETURNED", "CANCELLED"];
+    private const int MaxPodDataUrlLength = 900_000;
+    private static readonly string[] AllowedPodPrefixes =
+    [
+        "data:image/jpeg;base64,",
+        "data:image/png;base64,",
+        "data:image/webp;base64,"
+    ];
+
+    private static string? ValidatePodImage(string? value, string label, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length > MaxPodDataUrlLength)
+        {
+            error = $"{label} quá lớn (vui lòng chụp/vẽ lại để dung lượng nhỏ hơn 650 KB).";
+            return null;
+        }
+        if (!AllowedPodPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+        {
+            error = $"{label} chỉ hỗ trợ định dạng JPG, PNG hoặc WebP.";
+            return null;
+        }
+        return trimmed;
+    }
 
     [HttpGet("me")]
     public async Task<ActionResult> GetProfile(CancellationToken cancellationToken)
@@ -284,6 +309,14 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
         var shipper = await GetCurrentShipperAsync(cancellationToken);
         if (shipper is null) return NotFound();
 
+        var proofImageUrl = ValidatePodImage(request.ProofImageUrl, "Ảnh giao hàng", out var proofError);
+        if (proofError is not null)
+            return BadRequest(new { message = proofError });
+
+        var signatureUrl = ValidatePodImage(request.SignatureUrl, "Chữ ký khách hàng", out var sigError);
+        if (sigError is not null)
+            return BadRequest(new { message = sigError });
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var assignment = await GetActiveAssignmentAsync(orderId, shipper.Id, cancellationToken);
         if (assignment is null) return NotFound(new { message = "Không tìm thấy nhiệm vụ cho đơn này." });
@@ -312,7 +345,8 @@ public class ShipperAppController(AppDbContext db, IPasswordHasher<User> passwor
             ShipperId = shipper.Id,
             AttemptNumber = attemptNumber,
             Result = "DELIVERED",
-            ProofImageUrl = string.IsNullOrWhiteSpace(request.ProofImageUrl) ? null : request.ProofImageUrl.Trim(),
+            ProofImageUrl = proofImageUrl,
+            SignatureUrl = signatureUrl,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
             AttemptedAtUtc = now

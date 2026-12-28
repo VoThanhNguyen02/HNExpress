@@ -10,17 +10,32 @@ import CodPage from './pages/CodPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import ProtectedRoute from './components/Auth/ProtectedRoute.jsx'
-import { getStoredSession, logout } from './services/authService.js'
+import {
+  getStoredSession,
+  logout,
+  updateStoredUser,
+} from './services/authService.js'
 import RegisterPage from './pages/RegisterPage.jsx'
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
 import CreateOrderPage from './pages/CreateOrderPage.jsx'
 import OrderDetailPage from './pages/OrderDetailPage.jsx'
+import TrackingPage from './pages/TrackingPage.jsx'
+import UsersPage from './pages/UsersPage.jsx'
+import ProfilePage from './pages/ProfilePage.jsx'
+import ChangePasswordPage from './pages/ChangePasswordPage.jsx'
+import AccountModal from './components/AccountModal.jsx'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [session, setSession] = useState(() => getStoredSession())
-  const [authPage, setAuthPage] = useState('login')
+  const [authPage, setAuthPage] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    return window.location.pathname === '/tracking' || params.has('track')
+      ? 'tracking'
+      : 'login'
+  })
   const [selectedOrderId, setSelectedOrderId] = useState(null)
+  const [accountModal, setAccountModal] = useState(null)
   useEffect(() => {
     const clearSession = () => setSession(null)
     window.addEventListener('hnexpress:unauthorized', clearSession)
@@ -43,11 +58,23 @@ function App() {
       return <ForgotPasswordPage onBackToLogin={() => setAuthPage('login')} />
     }
 
+    if (authPage === 'tracking') {
+      return (
+        <TrackingPage
+          onBackToLogin={() => {
+            window.history.replaceState({}, '', '/')
+            setAuthPage('login')
+          }}
+        />
+      )
+    }
+
     return (
       <LoginPage
         onLogin={setSession}
         onGoToRegister={() => setAuthPage('register')}
         onForgotPassword={() => setAuthPage('forgot-password')}
+        onTrackOrder={() => setAuthPage('tracking')}
       />
     )
   }
@@ -76,13 +103,34 @@ function App() {
         />
       )
     }
-    if (currentPage === 'dispatch') return <DispatchPage />
+    if (currentPage === 'dispatch') {
+      return (
+        <DispatchPage
+          user={session?.user}
+          onCreateOrder={() => setCurrentPage('create-order')}
+          onViewShippers={() => setCurrentPage('shippers')}
+        />
+      )
+    }
     if (currentPage === 'shippers') return <ShippersPage />
-    if (currentPage === 'warehouses') return <WarehousesPage user={session?.user} />
-    if (currentPage === 'customers') return <CustomersPage />
+    if (currentPage === 'warehouses')
+      return <WarehousesPage user={session?.user} />
+    if (currentPage === 'customers')
+      return <CustomersPage user={session?.user} />
     if (currentPage === 'cod') return <CodPage />
     if (currentPage === 'reports') return <ReportsPage />
-    return <DashboardPage />
+    if (currentPage === 'users') return <UsersPage user={session?.user} />
+    return (
+      <DashboardPage
+        user={session?.user}
+        onCreateOrder={() => setCurrentPage('create-order')}
+        onViewOrders={() => setCurrentPage('orders')}
+        onSelectOrder={(id) => {
+          setSelectedOrderId(id)
+          setCurrentPage('order-detail')
+        }}
+      />
+    )
   }
 
   return (
@@ -95,9 +143,32 @@ function App() {
         onPageChange={setCurrentPage}
         user={session?.user}
         onLogout={handleLogout}
+        onOpenProfile={() => setAccountModal('profile')}
+        onOpenChangePassword={() => setAccountModal('change-password')}
       >
         {renderPage()}
       </AdminLayout>
+
+      <AccountModal
+        open={accountModal === 'profile'}
+        onClose={() => setAccountModal(null)}
+        maxWidth={600}
+      >
+        <ProfilePage
+          onProfileUpdated={(partial) => {
+            const updated = updateStoredUser(partial)
+            if (updated) setSession(updated)
+          }}
+        />
+      </AccountModal>
+
+      <AccountModal
+        open={accountModal === 'change-password'}
+        onClose={() => setAccountModal(null)}
+        maxWidth={460}
+      >
+        <ChangePasswordPage />
+      </AccountModal>
     </ProtectedRoute>
   )
 }

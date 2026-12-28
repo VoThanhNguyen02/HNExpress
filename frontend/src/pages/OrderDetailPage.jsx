@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
+import WaybillPrintModal from '../components/WaybillPrintModal.jsx'
 
 const statusOptions = [
   { value: 'WAITING_PICKUP', label: 'Chờ lấy hàng' },
@@ -36,6 +37,8 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
   const [note, setNote] = useState('')
   const [selectedShipperId, setSelectedShipperId] = useState('')
   const [saving, setSaving] = useState(false)
+  const [showPrint, setShowPrint] = useState(false)
+  const [zoomImage, setZoomImage] = useState(null)
 
   const roles = user?.roles || []
   const isStaff = roles.some((r) =>
@@ -125,9 +128,18 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
             <StatusBadge status={order.currentStatus} />
           </p>
         </div>
-        <button className="secondary-button" type="button" onClick={onBack}>
-          Quay lại danh sách
-        </button>
+        <div className="user-actions">
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => setShowPrint(true)}
+          >
+            In tem QR
+          </button>
+          <button className="secondary-button" type="button" onClick={onBack}>
+            Quay lại danh sách
+          </button>
+        </div>
       </div>
 
       <div className="order-detail-grid">
@@ -267,6 +279,71 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
 
       {actionError && <p role="alert">{actionError}</p>}
 
+      {data.deliveryAttempts && data.deliveryAttempts.length > 0 && (
+        <article className="panel" style={{ marginBottom: 16 }}>
+          <h3>Bằng chứng giao hàng (POD) &amp; Lịch sử giao</h3>
+          <div className="pod-admin-list">
+            {data.deliveryAttempts.map((attempt) => (
+              <div key={attempt.id} className="pod-admin-card">
+                <div className="timeline-meta">
+                  <strong>
+                    Lần giao {attempt.attemptNumber} · {attempt.shipperCode} — {attempt.shipperName}
+                  </strong>
+                  <span
+                    className={`status-badge ${attempt.result === 'DELIVERED' ? 'status-DELIVERED' : 'status-DELIVERY_FAILED'}`}
+                  >
+                    {attempt.result === 'DELIVERED' ? 'Giao thành công' : 'Giao thất bại'}
+                  </span>
+                </div>
+                <div className="pod-admin-meta">
+                  <span>{formatUtc(attempt.attemptedAtUtc)}</span>
+                  {attempt.latitude != null && attempt.longitude != null && (
+                    <a
+                      href={`https://www.google.com/maps?q=${attempt.latitude},${attempt.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="pod-map-link"
+                    >
+                      📍 Xem vị trí GPS ({Number(attempt.latitude).toFixed(5)}, {Number(attempt.longitude).toFixed(5)})
+                    </a>
+                  )}
+                </div>
+                {attempt.failureReason && (
+                  <p style={{ margin: '6px 0 0', color: '#b91c1c', fontSize: 13 }}>
+                    <strong>Lý do thất bại:</strong> {attempt.failureReason}
+                  </p>
+                )}
+                {(attempt.proofImageUrl || attempt.signatureUrl) && (
+                  <div className="pod-admin-media">
+                    {attempt.proofImageUrl && (
+                      <figure className="pod-media-box">
+                        <figcaption>Ảnh chụp kiện hàng</figcaption>
+                        <img
+                          src={attempt.proofImageUrl}
+                          alt={`Ảnh giao hàng lần ${attempt.attemptNumber}`}
+                          onClick={() => setZoomImage(attempt.proofImageUrl)}
+                        />
+                      </figure>
+                    )}
+                    {attempt.signatureUrl && (
+                      <figure className="pod-media-box">
+                        <figcaption>Chữ ký người nhận</figcaption>
+                        <img
+                          src={attempt.signatureUrl}
+                          alt={`Chữ ký lần ${attempt.attemptNumber}`}
+                          className="is-signature"
+                          onClick={() => setZoomImage(attempt.signatureUrl)}
+                        />
+                      </figure>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </article>
+      )}
+
       {data.routes && data.routes.length > 0 && (
         <article className="panel" style={{ marginBottom: 16 }}>
           <h3>Tuyến trung chuyển qua kho</h3>
@@ -275,15 +352,21 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
               <li key={route.id}>
                 <div className="timeline-meta">
                   <strong>
-                    Chặng {route.sequenceNumber}: {route.warehouseCode} — {route.warehouseName}
+                    Chặng {route.sequenceNumber}: {route.warehouseCode} —{' '}
+                    {route.warehouseName}
                   </strong>
-                  <span className={`status-badge ${route.routeStatus === 'ARRIVED' ? 'status-AT_ORIGIN_WAREHOUSE' : 'status-IN_TRANSIT'}`}>
-                    {route.routeStatus === 'ARRIVED' ? 'Đang tại kho' : 'Đã rời kho'}
+                  <span
+                    className={`status-badge ${route.routeStatus === 'ARRIVED' ? 'status-AT_ORIGIN_WAREHOUSE' : 'status-IN_TRANSIT'}`}
+                  >
+                    {route.routeStatus === 'ARRIVED'
+                      ? 'Đang tại kho'
+                      : 'Đã rời kho'}
                   </span>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b' }}>
                   Nhập kho: {formatUtc(route.arrivedAtUtc)}
-                  {route.departedAtUtc && ` · Xuất kho: ${formatUtc(route.departedAtUtc)}`}
+                  {route.departedAtUtc &&
+                    ` · Xuất kho: ${formatUtc(route.departedAtUtc)}`}
                 </div>
               </li>
             ))}
@@ -306,6 +389,19 @@ export default function OrderDetailPage({ orderId, user, onBack }) {
           ))}
         </ul>
       </article>
+      {showPrint && (
+        <WaybillPrintModal order={order} onClose={() => setShowPrint(false)} />
+      )}
+      {zoomImage && (
+        <div
+          className="account-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomImage(null)}
+        >
+          <img src={zoomImage} alt="Xem phóng to" className="pod-zoom-img" />
+        </div>
+      )}
     </section>
   )
 }

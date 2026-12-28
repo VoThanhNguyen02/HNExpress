@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, clearSession, getSession, saveSession } from './services/api.js'
+import DeliverPodSheet from './components/DeliverPodSheet.jsx'
 
 const STATUS_LABELS = {
   CREATED: 'Mới tạo',
@@ -244,6 +245,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [failingOrder, setFailingOrder] = useState(null)
+  const [deliveringOrder, setDeliveringOrder] = useState(null)
   const [failReason, setFailReason] = useState(FAIL_REASONS[0])
   const [customReason, setCustomReason] = useState('')
 
@@ -320,16 +322,19 @@ export default function App() {
     }
   }
 
-  async function handleDeliver(order) {
+  async function handleConfirmDeliver(payload) {
+    if (!deliveringOrder) return
     const coords = await getLocation()
+    const order = deliveringOrder
     await runAction(
       order.orderId,
       'deliver',
-      { note: 'Đã giao cho người nhận', ...coords },
+      { ...payload, ...coords },
       order.codAmount > 0
         ? `Giao thành công · Đã thu COD ${formatMoney(order.codAmount)}`
         : 'Giao hàng thành công!',
     )
+    setDeliveringOrder(null)
   }
 
   async function handleConfirmFail(event) {
@@ -521,7 +526,7 @@ export default function App() {
 
                         {order.assignmentStatus === 'ACCEPTED' && ['OUT_FOR_DELIVERY', 'PICKED_UP', 'DELIVERY_FAILED'].includes(order.currentStatus) && (
                           <>
-                            <button className="btn btn-success" disabled={isBusy} onClick={() => handleDeliver(order)}>
+                            <button className="btn btn-success" disabled={isBusy} onClick={() => setDeliveringOrder(order)}>
                               ✓ Giao xong
                             </button>
                             <button className="btn btn-danger" disabled={isBusy} onClick={() => setFailingOrder(order)}>
@@ -577,6 +582,15 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {deliveringOrder && (
+        <DeliverPodSheet
+          order={deliveringOrder}
+          busy={busyId === deliveringOrder.orderId}
+          onCancel={() => setDeliveringOrder(null)}
+          onConfirm={handleConfirmDeliver}
+        />
+      )}
 
       {failingOrder && (
         <div className="sheet-backdrop">
