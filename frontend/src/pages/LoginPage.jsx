@@ -2,7 +2,12 @@ import { useState } from 'react'
 import hnExpressLogo from '../assets/hn-express-logo.png'
 import { login } from '../services/authService.js'
 
-function LoginPage({ onLogin, onGoToRegister, onForgotPassword, onTrackOrder }) {
+function LoginPage({
+  onLogin,
+  onGoToRegister,
+  onForgotPassword,
+  onTrackOrder,
+}) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
@@ -155,11 +160,6 @@ function LoginPage({ onLogin, onGoToRegister, onForgotPassword, onTrackOrder }) 
             </button>
           </div>
 
-          <div className="login-demo">
-            <strong>Tài khoản dùng thử</strong>
-            <span>admin@hnexpress.vn</span>
-            <span>Mật khẩu: Admin@123</span>
-          </div>
           <footer>© 2026 HN Express. Hệ thống quản lý vận hành.</footer>
         </div>
       </section>

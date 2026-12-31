@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../services/apiClient.js'
+import { ChatIcon } from './Icons.jsx'
 
 const STATUS_VI = {
   CREATED: 'Mới tạo',
@@ -22,6 +23,48 @@ const QUICK_PROMPTS = [
   'Giao thất bại mấy lần?',
   'Cách cập nhật SĐT?',
 ]
+
+const CORNER_KEY = 'hnx_chat_corner'
+const CORNER_MARGIN = 22
+const MOBILE_MARGIN = 14
+const CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
+
+function getMargin() {
+  return window.innerWidth <= 640 ? MOBILE_MARGIN : CORNER_MARGIN
+}
+
+function getFabSize() {
+  return window.innerWidth <= 640 ? 50 : 56
+}
+
+function getCornerCoords(corner) {
+  const margin = getMargin()
+  const size = getFabSize()
+  const isLeft = corner.includes('left')
+  const isTop = corner.includes('top')
+  return {
+    x: isLeft ? margin : Math.max(margin, window.innerWidth - size - margin),
+    y: isTop ? margin : Math.max(margin, window.innerHeight - size - margin),
+  }
+}
+
+function nearestCorner(x, y) {
+  const size = getFabSize()
+  const cx = x + size / 2
+  const cy = y + size / 2
+  const horiz = cx < window.innerWidth / 2 ? 'left' : 'right'
+  const vert = cy < window.innerHeight / 2 ? 'top' : 'bottom'
+  return `${vert}-${horiz}`
+}
+
+function loadSavedCorner() {
+  try {
+    const saved = localStorage.getItem(CORNER_KEY)
+    return CORNERS.includes(saved) ? saved : 'bottom-right'
+  } catch {
+    return 'bottom-right'
+  }
+}
 
 function estimateFee(text) {
   const lower = text.toLowerCase()
@@ -58,6 +101,18 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [aiMode, setAiMode] = useState('auto')
+  const [corner, setCorner] = useState(() => loadSavedCorner())
+  const [dragPos, setDragPos] = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+  })
   const [messages, setMessages] = useState([
     {
       role: 'bot',
@@ -69,6 +124,75 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, open])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  function handleFabPointerDown(event) {
+    if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') return
+    const coords = getCornerCoords(corner)
+    dragRef.current = {
+      active: true,
+      moved: false,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: coords.x,
+      originY: coords.y,
+    }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
+  function handleFabPointerMove(event) {
+    const state = dragRef.current
+    if (!state.active || state.pointerId !== event.pointerId) return
+    const dx = event.clientX - state.startX
+    const dy = event.clientY - state.startY
+    if (!state.moved && Math.hypot(dx, dy) < 6) return
+    state.moved = true
+    if (!dragging) setDragging(true)
+
+    const size = getFabSize()
+    const nextX = Math.max(8, Math.min(window.innerWidth - size - 8, state.originX + dx))
+    const nextY = Math.max(8, Math.min(window.innerHeight - size - 8, state.originY + dy))
+    setDragPos({ x: nextX, y: nextY })
+  }
+
+  function handleFabPointerUp(event) {
+    const state = dragRef.current
+    if (!state.active || state.pointerId !== event.pointerId) return
+    state.active = false
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
+
+    if (state.moved && dragPos) {
+      const snapped = nearestCorner(dragPos.x, dragPos.y)
+      setCorner(snapped)
+      try {
+        localStorage.setItem(CORNER_KEY, snapped)
+      } catch {
+        // ignore storage errors
+      }
+      setDragPos(null)
+      setDragging(false)
+      return
+    }
+
+    setDragPos(null)
+    setDragging(false)
+    setOpen((v) => !v)
+  }
+
+  function handleFabPointerCancel() {
+    dragRef.current.active = false
+    setDragPos(null)
+    setDragging(false)
+  }
 
   async function buildReply(raw) {
     const text = raw.trim()
@@ -186,7 +310,25 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
       })
       if (aiRes?.mode === 'ai' && aiRes.reply) {
         setAiMode('ai')
-        setMessages((prev) => [...prev, { role: 'bot', text: aiRes.reply }])
+        const wantsCreate = /(tạo đơn|lên đơn|giá|cước|phí)/i.test(clean)
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'bot',
+            text: aiRes.reply,
+            ...(wantsCreate
+              ? {
+                  action: {
+                    label: 'Tạo đơn ngay →',
+                    onClick: () => {
+                      setOpen(false)
+                      onNavigate?.('create-order')
+                    },
+                  },
+                }
+              : {}),
+          },
+        ])
         setSending(false)
         return
       }
@@ -199,17 +341,31 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
     setSending(false)
   }
 
+  const widgetStyle = dragPos
+    ? {
+        left: `${dragPos.x}px`,
+        top: `${dragPos.y}px`,
+        right: 'auto',
+        bottom: 'auto',
+        transition: 'none',
+      }
+    : undefined
+
   return (
-    <div className="chat-widget">
+    <div
+      className={`chat-widget is-${corner} ${dragging ? 'is-dragging' : ''}`}
+      style={widgetStyle}
+    >
       {open && (
         <section className="chat-panel" aria-label="Trợ lý HN Express">
           <header className="chat-head">
             <div>
               <strong>Trợ lý HN Express</strong>
               <small>
+                <span className="chat-status-dot" />
                 {aiMode === 'ai'
-                  ? '● Gemini AI · Đọc dữ liệu thật'
-                  : '● Trực tuyến · Tra cứu đơn thật'}
+                  ? 'H&NAI · Trợ lý thông minh'
+                  : 'Trực tuyến · Tra cứu đơn thật'}
               </small>
             </div>
             <button
@@ -225,7 +381,10 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
             {messages.map((m, idx) => (
               <div key={idx} className={`chat-bubble is-${m.role}`}>
                 <p style={{ whiteSpace: 'pre-line', margin: 0 }}>
-                  {m.text.replace(/\*\*/g, '').replace(/`/g, '')}
+                  {m.text
+                    .replace(/\*\*(.*?)\*\*/g, '$1')
+                    .replace(/\*(.*?)\*/g, '$1')
+                    .replace(/`/g, '')}
                 </p>
                 {m.action && (
                   <button
@@ -275,10 +434,14 @@ export default function ChatWidget({ onNavigate, onOpenProfile }) {
       <button
         type="button"
         className="chat-fab"
-        aria-label="Mở trợ lý HN Express"
-        onClick={() => setOpen((v) => !v)}
+        aria-label="Mở hoặc kéo di chuyển trợ lý HN Express"
+        title="Bấm để mở · Giữ & kéo để đổi góc"
+        onPointerDown={handleFabPointerDown}
+        onPointerMove={handleFabPointerMove}
+        onPointerUp={handleFabPointerUp}
+        onPointerCancel={handleFabPointerCancel}
       >
-        {open ? '✕' : '💬'}
+        {open ? '✕' : <ChatIcon size={22} />}
       </button>
     </div>
   )

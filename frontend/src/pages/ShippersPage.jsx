@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 import { apiRequest } from '../services/apiClient.js'
 import useAutoRefresh from '../hooks/useAutoRefresh.js'
+import ConfirmModal from '../components/ConfirmModal.jsx'
 
 const statusOptions = [
   { value: 'AVAILABLE', label: 'Sẵn sàng' },
@@ -11,7 +12,7 @@ const statusOptions = [
 ]
 
 const defaultShipperAppUrl =
-  import.meta.env.VITE_SHIPPER_APP_URL || 'http://192.168.1.72:5174'
+  import.meta.env.VITE_SHIPPER_APP_URL || 'http://localhost:5174'
 const SHIPPER_APP_URL_KEY = 'hnx_shipper_app_url'
 
 export default function ShippersPage() {
@@ -27,6 +28,7 @@ export default function ShippersPage() {
     () => localStorage.getItem(SHIPPER_APP_URL_KEY) || defaultShipperAppUrl,
   )
   const [copied, setCopied] = useState(false)
+  const [confirmResetId, setConfirmResetId] = useState(null)
   const [form, setForm] = useState({
     fullName: '',
     email: '',
@@ -150,12 +152,8 @@ export default function ShippersPage() {
   }
 
   async function handleGenerateQr(shipperId, requireConfirm = false) {
-    if (
-      requireConfirm &&
-      !window.confirm(
-        'Shipper này đã kích hoạt rồi. Cấp mã mới sẽ yêu cầu shipper đặt lại mật khẩu. Tiếp tục?',
-      )
-    ) {
+    if (requireConfirm) {
+      setConfirmResetId(shipperId)
       return
     }
     setError('')
@@ -493,6 +491,19 @@ export default function ShippersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmResetId)}
+        title="Cấp lại QR đặt mật khẩu?"
+        message="Shipper này đã kích hoạt rồi. Cấp mã mới sẽ yêu cầu shipper đặt lại mật khẩu khi quét."
+        confirmText="Cấp mã mới"
+        onCancel={() => setConfirmResetId(null)}
+        onConfirm={() => {
+          const id = confirmResetId
+          setConfirmResetId(null)
+          if (id) handleGenerateQr(id, false)
+        }}
+      />
     </section>
   )
 }

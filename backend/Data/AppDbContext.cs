@@ -41,6 +41,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CodReconciliationItem> CodReconciliationItems => Set<CodReconciliationItem>();
 
     public DbSet<EmailVerificationCode> EmailVerificationCodes => Set<EmailVerificationCode>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<OrderRequest> OrderRequests => Set<OrderRequest>();
+
+    public DbSet<ShippingRateSetting> ShippingRateSettings => Set<ShippingRateSetting>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -565,6 +571,85 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.ToTable("products");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.SkuCode).HasColumnName("sku_code").HasMaxLength(40);
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(180);
+            entity.Property(x => x.WeightKg).HasColumnName("weight_kg").HasColumnType("decimal(12,3)");
+            entity.Property(x => x.LengthCm).HasColumnName("length_cm").HasColumnType("decimal(10,2)");
+            entity.Property(x => x.WidthCm).HasColumnName("width_cm").HasColumnType("decimal(10,2)");
+            entity.Property(x => x.HeightCm).HasColumnName("height_cm").HasColumnType("decimal(10,2)");
+            entity.Property(x => x.DeclaredValue).HasColumnName("declared_value").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.DefaultCod).HasColumnName("default_cod").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Note).HasColumnName("note").HasMaxLength(500);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+            entity.HasIndex(x => new { x.UserId, x.SkuCode }).IsUnique();
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrderRequest>(entity =>
+        {
+            entity.ToTable("order_requests");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.TrackingNumber).HasColumnName("tracking_number").HasMaxLength(40);
+            entity.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(x => x.RequestType).HasColumnName("request_type").HasMaxLength(40);
+            entity.Property(x => x.Title).HasColumnName("title").HasMaxLength(160);
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(1000);
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(30);
+            entity.Property(x => x.StaffReply).HasColumnName("staff_reply").HasMaxLength(1000);
+            entity.Property(x => x.HandledByUserId).HasColumnName("handled_by_user_id");
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+            entity.HasOne(x => x.Order)
+                .WithMany()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.HandledByUser)
+                .WithMany()
+                .HasForeignKey(x => x.HandledByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ShippingRateSetting>(entity =>
+        {
+            entity.ToTable("shipping_settings");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.ServiceType).HasColumnName("service_type").HasMaxLength(40);
+            entity.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(100);
+            entity.Property(x => x.BaseFee).HasColumnName("base_fee").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.StepFee).HasColumnName("step_fee").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.InsuranceThreshold).HasColumnName("insurance_threshold").HasColumnType("decimal(18,2)");
+            entity.Property(x => x.InsuranceRate).HasColumnName("insurance_rate").HasColumnType("decimal(6,4)");
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+            entity.HasIndex(x => x.ServiceType).IsUnique();
         });
     }
 

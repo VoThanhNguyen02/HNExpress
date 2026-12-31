@@ -32,6 +32,7 @@ function calculateShippingFee({
   height,
   serviceType,
   declaredValue,
+  pricingRules,
 }) {
   const realW = Math.max(0, Number(weight) || 0)
   const l = Math.max(0, Number(length) || 0)
@@ -39,12 +40,15 @@ function calculateShippingFee({
   const h = Math.max(0, Number(height) || 0)
   const volW = l > 0 && w > 0 && h > 0 ? (l * w * h) / 6000 : 0
   const chargeableWeight = Math.max(realW, volW, 0.5)
-  const rule = PRICING[serviceType] || PRICING.STANDARD
+  const activePricing = pricingRules || PRICING
+  const rule = activePricing[serviceType] || activePricing.STANDARD || PRICING.STANDARD
   const extraSteps = Math.max(0, Math.ceil((chargeableWeight - 0.5) / 0.5))
-  const baseFee = rule.base + extraSteps * rule.step
+  const baseFee = Number(rule.base || 0) + extraSteps * Number(rule.step || 0)
   const declared = parseVndInput(declaredValue)
+  const threshold = Number(rule.insuranceThreshold ?? 1000000)
+  const rate = Number(rule.insuranceRate ?? 0.005)
   const insurance =
-    declared >= 1000000 ? Math.round((declared * 0.005) / 1000) * 1000 : 0
+    declared >= threshold ? Math.round((declared * rate) / 1000) * 1000 : 0
   return {
     total: baseFee + insurance,
     baseFee,
@@ -80,6 +84,46 @@ function CreateOrderPage({ onCancel }) {
   const [widthCm, setWidthCm] = useState('')
   const [heightCm, setHeightCm] = useState('')
   const [feeEstimate, setFeeEstimate] = useState(null)
+  const [savedProducts, setSavedProducts] = useState([])
+  const [selectedSkuId, setSelectedSkuId] = useState('')
+  const [pricingRules, setPricingRules] = useState(PRICING)
+
+  useEffect(() => {
+    apiRequest('/api/products')
+      .then((list) => {
+        if (Array.isArray(list)) setSavedProducts(list)
+      })
+      .catch(() => {})
+    apiRequest('/api/settings/pricing')
+      .then((rows) => {
+        if (!Array.isArray(rows) || rows.length === 0) return
+        const next = { ...PRICING }
+        rows.forEach((r) => {
+          next[r.serviceType] = {
+            base: Number(r.baseFee),
+            step: Number(r.stepFee),
+            insuranceThreshold: Number(r.insuranceThreshold),
+            insuranceRate: Number(r.insuranceRate),
+          }
+        })
+        setPricingRules(next)
+      })
+      .catch(() => {})
+  }, [])
+
+  function handleSelectSku(skuId) {
+    setSelectedSkuId(skuId)
+    const picked = savedProducts.find((p) => String(p.id) === String(skuId))
+    if (!picked) return
+    setItemName(picked.name || '')
+    setTotalWeight(String(picked.weightKg ?? 0.5))
+    setLengthCm(picked.lengthCm ? String(Number(picked.lengthCm)) : '')
+    setWidthCm(picked.widthCm ? String(Number(picked.widthCm)) : '')
+    setHeightCm(picked.heightCm ? String(Number(picked.heightCm)) : '')
+    setDeclaredValue(String(Math.round(Number(picked.declaredValue || 0))))
+    setCodAmount(String(Math.round(Number(picked.defaultCod || 0))))
+    if (picked.note) setNote(picked.note)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -123,10 +167,11 @@ function CreateOrderPage({ onCancel }) {
       height: heightCm,
       serviceType,
       declaredValue,
+      pricingRules,
     })
     setFeeEstimate(est)
     setShippingFee(String(est.total))
-  }, [totalWeight, lengthCm, widthCm, heightCm, serviceType, declaredValue])
+  }, [totalWeight, lengthCm, widthCm, heightCm, serviceType, declaredValue, pricingRules])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -253,6 +298,8 @@ function CreateOrderPage({ onCancel }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
+            <h4 className="form-section-title">1. Thông tin người gửi</h4>
+
             <TextInput
               label="Tên người gửi"
               name="senderName"
@@ -272,14 +319,18 @@ function CreateOrderPage({ onCancel }) {
               required
             />
 
-            <TextInput
-              label="Địa chỉ người gửi"
-              name="senderAddress"
-              value={senderAddress}
-              onChange={(event) => setSenderAddress(event.target.value)}
-              placeholder="Nhập địa chỉ lấy hàng"
-              required
-            />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <TextInput
+                label="Địa chỉ người gửi"
+                name="senderAddress"
+                value={senderAddress}
+                onChange={(event) => setSenderAddress(event.target.value)}
+                placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/TP lấy hàng"
+                required
+              />
+            </div>
+
+            <h4 className="form-section-title">2. Thông tin người nhận</h4>
 
             <TextInput
               label="Tên người nhận"
@@ -297,15 +348,6 @@ function CreateOrderPage({ onCancel }) {
               value={receiverPhone}
               onChange={(event) => setReceiverPhone(event.target.value)}
               placeholder="Ví dụ: 0912345678"
-              required
-            />
-
-            <TextInput
-              label="Địa chỉ chi tiết người nhận"
-              name="receiverAddress"
-              value={receiverAddress}
-              onChange={(event) => setReceiverAddress(event.target.value)}
-              placeholder="Nhập địa chỉ(Số nhà/đường/tòa nhà...)"
               required
             />
 
@@ -335,6 +377,35 @@ function CreateOrderPage({ onCancel }) {
               }))}
               required
             />
+
+            <div style={{ gridColumn: '1 / -1' }}>
+              <TextInput
+                label="Địa chỉ chi tiết người nhận"
+                name="receiverAddress"
+                value={receiverAddress}
+                onChange={(event) => setReceiverAddress(event.target.value)}
+                placeholder="Nhập địa chỉ (Số nhà/đường/tòa nhà...)"
+                required
+              />
+            </div>
+
+            <h4 className="form-section-title">3. Hàng hóa & Dịch vụ</h4>
+
+            {savedProducts.length > 0 && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <SelectInput
+                  label="Chọn nhanh từ Sản phẩm (SKU)"
+                  name="quickSku"
+                  value={selectedSkuId}
+                  onChange={(event) => handleSelectSku(event.target.value)}
+                  placeholder="-- Chọn sản phẩm đã lưu để tự điền --"
+                  options={savedProducts.map((p) => ({
+                    value: String(p.id),
+                    label: `${p.skuCode} · ${p.name} (${Number(p.weightKg)} kg)`,
+                  }))}
+                />
+              </div>
+            )}
 
             <TextInput
               label="Mã đơn hàng của shop"
@@ -375,29 +446,31 @@ function CreateOrderPage({ onCancel }) {
               required
             />
 
-            <TextInput
-              label="Dài (cm, tùy chọn)"
-              name="lengthCm"
-              type="number"
-              value={lengthCm}
-              onChange={(event) => setLengthCm(event.target.value)}
-            />
+            <div className="dims-row">
+              <TextInput
+                label="Dài (cm, tùy chọn)"
+                name="lengthCm"
+                type="number"
+                value={lengthCm}
+                onChange={(event) => setLengthCm(event.target.value)}
+              />
 
-            <TextInput
-              label="Rộng (cm, tùy chọn)"
-              name="widthCm"
-              type="number"
-              value={widthCm}
-              onChange={(event) => setWidthCm(event.target.value)}
-            />
+              <TextInput
+                label="Rộng (cm, tùy chọn)"
+                name="widthCm"
+                type="number"
+                value={widthCm}
+                onChange={(event) => setWidthCm(event.target.value)}
+              />
 
-            <TextInput
-              label="Cao (cm, tùy chọn)"
-              name="heightCm"
-              type="number"
-              value={heightCm}
-              onChange={(event) => setHeightCm(event.target.value)}
-            />
+              <TextInput
+                label="Cao (cm, tùy chọn)"
+                name="heightCm"
+                type="number"
+                value={heightCm}
+                onChange={(event) => setHeightCm(event.target.value)}
+              />
+            </div>
 
             <TextInput
               label="Trọng lượng (kg)"

@@ -1,17 +1,52 @@
 import hnExpressLogo from '../assets/hn-express-logo.png'
+import { useI18n } from '../i18n/I18nContext.jsx'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DashboardIcon,
+  DispatchIcon,
+  FinanceIcon,
+  FleetIcon,
+  LogOutIcon,
+  OrdersIcon,
+  PeopleIcon,
+  PlusCircleIcon,
+  ShieldIcon,
+  SupportIcon,
+  TagIcon,
+  WarehouseIcon,
+} from './Icons.jsx'
 
-const navigation = [
-  { id: 'dashboard', icon: '▦', label: 'Dashboard' },
-  { id: 'orders', icon: '▤', label: 'Đơn hàng', customerLabel: 'Đơn của tôi' },
-  { id: 'dispatch', icon: '⌁', label: 'Điều phối', staffOnly: true },
-  { id: 'shippers', icon: '♙', label: 'Shipper', staffOnly: true },
-  { id: 'warehouses', icon: '⌂', label: 'Kho / Bưu cục', staffOnly: true },
-  { id: 'customers', icon: '♧', label: 'Khách hàng', staffOnly: true },
-  { id: 'cod', icon: '₫', label: 'COD & Đối soát', staffOnly: true },
-  { id: 'reports', icon: '◫', label: 'Báo cáo', staffOnly: true },
-  { id: 'users', icon: '⚙', label: 'Tài khoản & quyền', adminOnly: true },
-  { id: 'faq', icon: '?', label: 'Trợ giúp / FAQ' },
+const staffNavigation = [
+  { id: 'dashboard', Icon: DashboardIcon, key: 'nav.dashboard', match: ['dashboard'] },
+  {
+    id: 'orders',
+    Icon: OrdersIcon,
+    key: 'nav.orders',
+    match: ['orders', 'products', 'create-order', 'order-detail'],
+  },
+  { id: 'dispatch', Icon: DispatchIcon, key: 'nav.dispatch', match: ['dispatch'] },
+  { id: 'shippers', Icon: FleetIcon, key: 'nav.shippers', match: ['shippers'] },
+  { id: 'warehouses', Icon: WarehouseIcon, key: 'nav.warehouses', match: ['warehouses'] },
+  { id: 'cod', Icon: FinanceIcon, key: 'nav.cod', match: ['cod', 'reports'] },
+  { id: 'customers', Icon: PeopleIcon, key: 'nav.customers', match: ['customers'] },
+  { id: 'users', Icon: ShieldIcon, key: 'nav.users', adminOnly: true, match: ['users'] },
+  { id: 'requests', Icon: SupportIcon, key: 'nav.support', match: ['requests', 'faq'] },
 ]
+
+const customerNavigation = [
+  { id: 'dashboard', Icon: DashboardIcon, key: 'nav.dashboard', match: ['dashboard'] },
+  { id: 'create-order', Icon: PlusCircleIcon, key: 'nav.createOrder', match: ['create-order'] },
+  {
+    id: 'orders',
+    Icon: OrdersIcon,
+    key: 'nav.myOrders',
+    match: ['orders', 'order-detail'],
+  },
+  { id: 'products', Icon: TagIcon, key: 'nav.products', match: ['products'] },
+  { id: 'requests', Icon: SupportIcon, key: 'nav.support', match: ['requests', 'faq'] },
+]
+
 function Sidebar({
   open,
   collapsed,
@@ -22,6 +57,7 @@ function Sidebar({
   user,
   onLogout,
 }) {
+  const { t } = useI18n()
   const initials =
     user?.name
       ?.split(' ')
@@ -30,17 +66,15 @@ function Sidebar({
       .join('')
       .toUpperCase() || 'NV'
   const roles = user?.roles || []
-  const isAdmin = roles.includes('ADMIN')
   const isStaff = roles.some((r) =>
     ['ADMIN', 'DISPATCHER', 'WAREHOUSE_STAFF'].includes(r),
   )
-  const visibleNavigation = navigation
-    .filter(
-      (item) => (!item.adminOnly || isAdmin) && (!item.staffOnly || isStaff),
-    )
+  const isAdmin = roles.includes('ADMIN')
+  const visibleNavigation = (isStaff ? staffNavigation : customerNavigation)
+    .filter((item) => !item.adminOnly || isAdmin)
     .map((item) => ({
       ...item,
-      label: !isStaff && item.customerLabel ? item.customerLabel : item.label,
+      label: t(item.key, item.key === 'nav.createOrder' ? 'Tạo đơn mới' : item.key),
     }))
 
   function handleNavigation(pageId) {
@@ -48,6 +82,7 @@ function Sidebar({
       onPageChange(pageId)
     onClose()
   }
+
   return (
     <>
       {open && (
@@ -69,7 +104,7 @@ function Sidebar({
           title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
           onClick={onToggleCollapsed}
         >
-          {collapsed ? '›' : '‹'}
+          {collapsed ? <ChevronRightIcon size={16} /> : <ChevronLeftIcon size={16} />}
         </button>
         <div className="brand">
           <div className="brand-logo-wrap">
@@ -78,20 +113,24 @@ function Sidebar({
           <small>Logistics Management</small>
         </div>
         <div className="sidebar-section-label">
-          {isStaff ? 'QUẢN LÝ HỆ THỐNG' : 'KÊNH KHÁCH HÀNG'}
+          {isStaff ? t('section.staff') : t('section.customer')}
         </div>
         <nav className="sidebar-nav">
-          {visibleNavigation.map((item) => (
-            <button
-              key={item.id}
-              className={currentPage === item.id ? 'active' : ''}
-              title={collapsed ? item.label : undefined}
-              onClick={() => handleNavigation(item.id)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              <span className="nav-label">{item.label}</span>
-            </button>
-          ))}
+          {visibleNavigation.map((item) => {
+            const isActive = item.match.includes(currentPage)
+            const Icon = item.Icon
+            return (
+              <button
+                key={item.id}
+                className={isActive ? 'active' : ''}
+                title={collapsed ? item.label : undefined}
+                onClick={() => handleNavigation(item.id)}
+              >
+                <span className="nav-icon"><Icon size={18} /></span>
+                <span className="nav-label">{item.label}</span>
+              </button>
+            )
+          })}
         </nav>
         <div className="sidebar-footer">
           <div className="user-avatar">
@@ -112,11 +151,11 @@ function Sidebar({
           <button
             className="sidebar-logout"
             type="button"
-            title="Đăng xuất"
-            aria-label="Đăng xuất"
+            title={t('menu.logout')}
+            aria-label={t('menu.logout')}
             onClick={onLogout}
           >
-            ↪
+            <LogOutIcon size={17} />
           </button>
         </div>
       </aside>

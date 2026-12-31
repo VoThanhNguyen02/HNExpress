@@ -373,3 +373,67 @@ CREATE TABLE IF NOT EXISTS shipper_activation_tokens (
     CONSTRAINT fk_shipper_activation_created_by FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS products (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    sku_code VARCHAR(40) NOT NULL,
+    name VARCHAR(180) NOT NULL,
+    weight_kg DECIMAL(12,3) NOT NULL DEFAULT 0.500,
+    length_cm DECIMAL(10,2) NULL,
+    width_cm DECIMAL(10,2) NULL,
+    height_cm DECIMAL(10,2) NULL,
+    declared_value DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+    default_cod DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+    note VARCHAR(500) NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_products_user_sku (user_id, sku_code),
+    KEY ix_products_user_active (user_id, is_active),
+    CONSTRAINT fk_products_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS order_requests (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    order_id BIGINT UNSIGNED NOT NULL,
+    tracking_number VARCHAR(40) NOT NULL,
+    created_by_user_id BIGINT UNSIGNED NOT NULL,
+    request_type VARCHAR(40) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description VARCHAR(1000) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'OPEN',
+    staff_reply VARCHAR(1000) NULL,
+    handled_by_user_id BIGINT UNSIGNED NULL,
+    created_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY ix_order_requests_status_created (status, created_at_utc),
+    KEY ix_order_requests_order (order_id),
+    KEY ix_order_requests_user (created_by_user_id),
+    CONSTRAINT fk_order_requests_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+    CONSTRAINT fk_order_requests_user FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_order_requests_handler FOREIGN KEY (handled_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS shipping_settings (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    service_type VARCHAR(40) NOT NULL,
+    display_name VARCHAR(100) NOT NULL,
+    base_fee DECIMAL(18,2) NOT NULL DEFAULT 20000.00,
+    step_fee DECIMAL(18,2) NOT NULL DEFAULT 5000.00,
+    insurance_threshold DECIMAL(18,2) NOT NULL DEFAULT 1000000.00,
+    insurance_rate DECIMAL(6,4) NOT NULL DEFAULT 0.0050,
+    updated_at_utc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_shipping_settings_service (service_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+INSERT INTO shipping_settings (service_type, display_name, base_fee, step_fee, insurance_threshold, insurance_rate)
+VALUES
+    ('STANDARD', 'Tiêu chuẩn (STANDARD)', 20000.00, 5000.00, 1000000.00, 0.0050),
+    ('EXPRESS', 'Nhanh (EXPRESS)', 32000.00, 8000.00, 1000000.00, 0.0050),
+    ('SAME_DAY', 'Hỏa tốc trong ngày (SAME_DAY)', 48000.00, 12000.00, 1000000.00, 0.0050)
+ON DUPLICATE KEY UPDATE
+    service_type = VALUES(service_type);
+

@@ -49,7 +49,7 @@ public class AuthController(
 )
     {
         var smtpHost = configuration["Smtp:Host"];
-        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+        if (!environment.IsDevelopment() && !IsEmailConfigured())
             return StatusCode(503, new { message = "Password recovery email is not configured." });
 
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
@@ -72,7 +72,7 @@ public class AuthController(
             return Ok(new
             {
                 message = responseMessage,
-                deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+                deliveryMode = environment.IsDevelopment() && !IsEmailConfigured() ? "development-log" : "email",
                 expiresInMinutes = 10
             });
         }
@@ -115,7 +115,7 @@ public class AuthController(
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        if (!string.IsNullOrWhiteSpace(smtpHost))
+        if (IsEmailConfigured())
         {
             await SendEmailAsync(
                 user.Email,
@@ -135,7 +135,7 @@ public class AuthController(
         return Ok(new
         {
             message = responseMessage,
-            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            deliveryMode = environment.IsDevelopment() && !IsEmailConfigured() ? "development-log" : "email",
             expiresInMinutes = 10
         });
     }
@@ -349,7 +349,7 @@ public class AuthController(
         {
             return Unauthorized(new
             {
-                message = "Email or password is invalid."
+                message = "Sai email hoặc mật khẩu."
             });
         }
 
@@ -364,7 +364,7 @@ public class AuthController(
         {
             return Unauthorized(new
             {
-                message = "Email or password is invalid."
+                message = "Sai email hoặc mật khẩu."
             });
         }
 
@@ -410,7 +410,7 @@ public class AuthController(
         var normalizedPhone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
         var smtpHost = configuration["Smtp:Host"];
 
-        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+        if (!environment.IsDevelopment() && !IsEmailConfigured())
             return StatusCode(503, new { message = "Dịch vụ gửi email chưa được cấu hình." });
 
         var customerRole = await db.Roles.SingleOrDefaultAsync(
@@ -486,7 +486,7 @@ public class AuthController(
         {
             message = "Đã gửi mã xác minh 6 chữ số tới email của bạn.",
             email = user.Email,
-            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            deliveryMode = environment.IsDevelopment() && !IsEmailConfigured() ? "development-log" : "email",
             expiresInMinutes = 10
         });
     }
@@ -545,7 +545,7 @@ public class AuthController(
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var smtpHost = configuration["Smtp:Host"];
 
-        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost))
+        if (!environment.IsDevelopment() && !IsEmailConfigured())
             return StatusCode(503, new { message = "Dịch vụ gửi email chưa được cấu hình." });
 
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsActive);
@@ -553,7 +553,7 @@ public class AuthController(
             return Ok(new
             {
                 message = "Nếu tài khoản chưa xác minh tồn tại, mã mới đã được gửi tới email.",
-                deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email"
+                deliveryMode = environment.IsDevelopment() && !IsEmailConfigured() ? "development-log" : "email"
             });
 
         var now = DateTime.UtcNow;
@@ -573,7 +573,7 @@ public class AuthController(
         return Ok(new
         {
             message = "Đã gửi lại mã xác minh 6 chữ số tới email của bạn.",
-            deliveryMode = environment.IsDevelopment() && string.IsNullOrWhiteSpace(smtpHost) ? "development-log" : "email",
+            deliveryMode = environment.IsDevelopment() && !IsEmailConfigured() ? "development-log" : "email",
             expiresInMinutes = 10
         });
     }
@@ -596,8 +596,7 @@ public class AuthController(
 
     private async Task SendVerificationEmailOrLogAsync(string toEmail, string code)
     {
-        var smtpHost = configuration["Smtp:Host"];
-        if (!string.IsNullOrWhiteSpace(smtpHost))
+        if (IsEmailConfigured())
         {
             try
             {
@@ -624,8 +623,42 @@ public class AuthController(
         }
     }
 
+    private bool IsEmailConfigured() =>
+        !string.IsNullOrWhiteSpace(configuration["Brevo:ApiKey"]) ||
+        !string.IsNullOrWhiteSpace(configuration["Smtp:Host"]);
+
     private async Task SendEmailAsync(string toEmail, string subject, string body)
     {
+        var brevoApiKey = configuration["Brevo:ApiKey"]?.Trim();
+        if (!string.IsNullOrWhiteSpace(brevoApiKey))
+        {
+            var senderEmail = configuration["Brevo:SenderEmail"]?.Trim()
+                ?? configuration["Smtp:From"]?.Trim()
+                ?? throw new InvalidOperationException("Brevo:SenderEmail is required.");
+            var senderName = configuration["Brevo:SenderName"]?.Trim() ?? "HN Express";
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            http.DefaultRequestHeaders.Add("api-key", brevoApiKey);
+            var payload = new
+            {
+                sender = new { name = senderName, email = senderEmail },
+                to = new[] { new { email = toEmail } },
+                subject,
+                textContent = body
+            };
+            using var content = new StringContent(
+                System.Text.Json.JsonSerializer.Serialize(payload),
+                Encoding.UTF8,
+                "application/json");
+            var res = await http.PostAsync("https://api.brevo.com/v3/smtp/email", content);
+            if (!res.IsSuccessStatusCode)
+            {
+                var detail = await res.Content.ReadAsStringAsync();
+                throw new InvalidOperationException($"Brevo API failed ({(int)res.StatusCode}): {detail}");
+            }
+            return;
+        }
+
         var smtpHost = configuration["Smtp:Host"]!.Trim();
         var smtpFrom = configuration["Smtp:From"]?.Trim()
             ?? throw new InvalidOperationException("Smtp:From is required.");
@@ -638,7 +671,7 @@ public class AuthController(
             UseDefaultCredentials = false,
             EnableSsl = configuration.GetValue("Smtp:EnableSsl", true),
             Credentials = new NetworkCredential(smtpUsername, smtpPassword),
-            Timeout = 15000
+            Timeout = 10000
         };
 
         using var mail = new MailMessage

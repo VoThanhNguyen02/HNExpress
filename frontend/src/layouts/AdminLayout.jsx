@@ -10,6 +10,7 @@ function AdminLayout({
   onLogout,
   onOpenProfile,
   onOpenChangePassword,
+  onOpenSettings,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -37,6 +38,7 @@ function AdminLayout({
           onLogout={onLogout}
           onOpenProfile={onOpenProfile}
           onOpenChangePassword={onOpenChangePassword}
+          onOpenSettings={onOpenSettings}
         />
         <main className="dashboard-content">{children}</main>
       </div>

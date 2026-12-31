@@ -128,4 +128,28 @@ public class RealtimeNotifier(
             logger.LogWarning(ex, "Failed to broadcast realtime COD event");
         }
     }
+
+    public async Task NotifyRequestsChangedAsync(IEnumerable<ulong>? extraUserIds = null, string action = "updated")
+    {
+        try
+        {
+            var groups = new HashSet<string> { RealtimeHub.StaffGroup };
+            if (extraUserIds is not null)
+            {
+                foreach (var uid in extraUserIds)
+                    groups.Add(RealtimeHub.UserGroup(uid));
+            }
+
+            await hub.Clients.Groups(groups.ToList()).SendAsync(EventName, new
+            {
+                topic = "requests",
+                action,
+                at = DateTime.UtcNow
+            });
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to broadcast realtime request event");
+        }
+    }
 }

@@ -2,6 +2,13 @@ services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
+    command:
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --max-connections=40
+      - --table-open-cache=128
+    mem_limit: 384m
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-hnexpress}
       MYSQL_USER: ${MYSQL_USER:-hnexpress}
@@ -28,9 +35,14 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
+      DOTNET_gcServer: '0'
+      DOTNET_GCConserveMemory: '9'
+      DOTNET_GCHeapHardLimitPercent: '45'
+      DOTNET_EnableDiagnostics: '0'
       ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-hnexpress};User=${MYSQL_USER:-hnexpress};Password=${MYSQL_PASSWORD:-hnexpress_dev_password};
       Cors__AllowedOrigins__0: http://localhost:5173
       Cors__AllowedOrigins__1: http://localhost:5174
@@ -41,6 +53,8 @@ services:
       Smtp__Username: ${SMTP_USERNAME:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__From: ${SMTP_FROM:-}
+      Brevo__ApiKey: ${BREVO_API_KEY:-}
+      Brevo__SenderEmail: ${BREVO_SENDER_EMAIL:-}
       Gemini__ApiKey: ${GEMINI_API_KEY:-}
       Gemini__Model: ${GEMINI_MODEL:-gemini-helium}
     ports:
@@ -55,6 +69,7 @@ services:
       args:
         VITE_API_URL: http://localhost:8080
     restart: unless-stopped
+    mem_limit: 64m
     ports:
       - '5173:80'
     depends_on:
@@ -66,6 +81,7 @@ services:
       args:
         VITE_API_URL: ""
     restart: unless-stopped
+    mem_limit: 64m
     ports:
       - '5174:80'
     depends_on:

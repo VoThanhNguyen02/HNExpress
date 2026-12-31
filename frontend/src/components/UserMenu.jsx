@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../i18n/I18nContext.jsx'
+import { GlobeIcon, LockIcon, LogOutIcon, SettingsIcon, UserIcon } from './Icons.jsx'
 
-function UserMenu({ user, onLogout, onOpenProfile, onOpenChangePassword }) {
+function UserMenu({
+  user,
+  onLogout,
+  onOpenProfile,
+  onOpenChangePassword,
+  onOpenSettings,
+}) {
+  const { lang, setLang, t } = useI18n()
   const [open, setOpen] = useState(false)
   const menuRef = useRef(null)
   const initials =
@@ -84,7 +93,7 @@ function UserMenu({ user, onLogout, onOpenProfile, onOpenChangePassword }) {
                 onOpenProfile?.()
               }}
             >
-              <span>♙</span> Thông tin tài khoản
+              <span className="user-menu-ico"><UserIcon size={16} /></span> {t('menu.profile')}
             </button>
             <button
               type="button"
@@ -94,11 +103,40 @@ function UserMenu({ user, onLogout, onOpenProfile, onOpenChangePassword }) {
                 onOpenChangePassword?.()
               }}
             >
-              <span>♢</span> Đổi mật khẩu
+              <span className="user-menu-ico"><LockIcon size={16} /></span> {t('menu.changePassword')}
             </button>
-            <button type="button" role="menuitem" disabled>
-              <span>⚙</span> Cài đặt <small>Sắp có</small>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onOpenSettings?.()
+              }}
+            >
+              <span className="user-menu-ico"><SettingsIcon size={16} /></span> {t('menu.settings')}
             </button>
+            <div className="user-menu-lang-row">
+              <span className="user-menu-lang-label">
+                <GlobeIcon size={15} />
+                {lang === 'en' ? 'Language' : 'Ngôn ngữ'}
+              </span>
+              <div className="lang-pill-group">
+                <button
+                  type="button"
+                  className={lang === 'vi' ? 'lang-pill is-active' : 'lang-pill'}
+                  onClick={() => setLang('vi')}
+                >
+                  VI
+                </button>
+                <button
+                  type="button"
+                  className={lang === 'en' ? 'lang-pill is-active' : 'lang-pill'}
+                  onClick={() => setLang('en')}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
           </div>
 
           <button
@@ -107,7 +145,7 @@ function UserMenu({ user, onLogout, onOpenProfile, onOpenChangePassword }) {
             role="menuitem"
             onClick={handleLogout}
           >
-            <span>↪</span> Đăng xuất
+            <span className="user-menu-ico"><LogOutIcon size={16} /></span> {t('menu.logout')}
           </button>
         </div>
       )}

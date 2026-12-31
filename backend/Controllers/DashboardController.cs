@@ -476,12 +476,19 @@ public class DashboardController(AppDbContext db) : ControllerBase
                 .Take(5)
                 .ToListAsync(cancellationToken);
 
+        var openRequests = isStaff
+            ? await db.OrderRequests.CountAsync(r => r.Status == "OPEN", cancellationToken)
+            : await db.OrderRequests.CountAsync(
+                r => r.CreatedByUserId == userId && (r.Status == "OPEN" || r.Status == "IN_PROGRESS"),
+                cancellationToken);
+
         return Ok(new
         {
             PeriodDays = days,
             PeriodTotalOrders = periodTotalOrders,
             TotalOrders = totalOrders,
             TotalIssueOrders = totalIssueOrders,
+            OpenRequests = openRequests,
             TodayOrders = todayOrders,
             YesterdayOrders = yesterdayOrders,
             Created = created,

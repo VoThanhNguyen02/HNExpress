@@ -2,25 +2,30 @@ import { useMemo, useState, useEffect } from 'react'
 import { apiRequest } from '../services/apiClient.js'
 import StatusBadge from '../components/StatusBadge.jsx'
 import useAutoRefresh from '../hooks/useAutoRefresh.js'
+import ConfirmModal from '../components/ConfirmModal.jsx'
+import { InboxIcon } from '../components/Icons.jsx'
+import { useI18n } from '../i18n/I18nContext.jsx'
 import QRCode from 'qrcode'
 
 const orderTabs = [
-  { id: 'all', label: 'Tất cả' },
-  { id: 'CREATED', label: 'Mới tạo' },
-  { id: 'WAITING_PICKUP', label: 'Chờ lấy hàng' },
-  { id: 'PICKED_UP', label: 'Đã lấy hàng' },
-  { id: 'AT_ORIGIN_WAREHOUSE', label: 'Nhập kho nguồn' },
-  { id: 'IN_TRANSIT', label: 'Đang trung chuyển' },
-  { id: 'AT_DESTINATION_WAREHOUSE', label: 'Tới kho đích' },
-  { id: 'OUT_FOR_DELIVERY', label: 'Đang giao' },
-  { id: 'DELIVERED', label: 'Giao thành công' },
-  { id: 'DELIVERY_FAILED', label: 'Giao thất bại' },
-  { id: 'RETURNING', label: 'Đang hoàn' },
-  { id: 'RETURNED', label: 'Đã hoàn' },
-  { id: 'CANCELLED', label: 'Đã hủy' },
+  { id: 'all', vi: 'Tất cả', en: 'All' },
+  { id: 'CREATED', vi: 'Mới tạo', en: 'Created' },
+  { id: 'WAITING_PICKUP', vi: 'Chờ lấy hàng', en: 'Awaiting pickup' },
+  { id: 'PICKED_UP', vi: 'Đã lấy hàng', en: 'Picked up' },
+  { id: 'AT_ORIGIN_WAREHOUSE', vi: 'Nhập kho nguồn', en: 'Origin hub' },
+  { id: 'IN_TRANSIT', vi: 'Đang trung chuyển', en: 'In transit' },
+  { id: 'AT_DESTINATION_WAREHOUSE', vi: 'Tới kho đích', en: 'Dest. hub' },
+  { id: 'OUT_FOR_DELIVERY', vi: 'Đang giao', en: 'Out for delivery' },
+  { id: 'DELIVERED', vi: 'Giao thành công', en: 'Delivered' },
+  { id: 'DELIVERY_FAILED', vi: 'Giao thất bại', en: 'Failed' },
+  { id: 'RETURNING', vi: 'Đang hoàn', en: 'Returning' },
+  { id: 'RETURNED', vi: 'Đã hoàn', en: 'Returned' },
+  { id: 'CANCELLED', vi: 'Đã hủy', en: 'Cancelled' },
 ]
 
 function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialTabKey = 0 }) {
+  const { lang } = useI18n()
+  const isEn = lang === 'en'
   const [orders, setOrders] = useState([])
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -29,8 +34,12 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
   const [searchKeyword, setSearchKeyword] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [sortBy, setSortBy] = useState('newest')
+  const [pageSize, setPageSize] = useState(10)
+  const [currentPage, setCurrentPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState([])
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmCancelTargets, setConfirmCancelTargets] = useState([])
   const [actionMsg, setActionMsg] = useState('')
 
   async function loadOrders({ silent = false } = {}) {
@@ -97,24 +106,39 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
     }
   }, [initialTab, initialTabKey])
 
-  const filteredOrders = useMemo(
-    () =>
-      orders.filter((order) => {
-        const matchesTab = activeTab === 'all' || order.status === activeTab
-        const query = searchKeyword.trim().toLowerCase()
-        const matchesQuery =
-          !query ||
-          order.code.toLowerCase().includes(query) ||
-          order.shopOrderCode.toLowerCase().includes(query) ||
-          order.receiver.toLowerCase().includes(query)
-        const matchesFrom =
-          !fromDate || order.rawDate >= new Date(`${fromDate}T00:00:00`)
-        const matchesTo =
-          !toDate || order.rawDate <= new Date(`${toDate}T23:59:59`)
-        return matchesTab && matchesQuery && matchesFrom && matchesTo
-      }),
-    [orders, activeTab, searchKeyword, fromDate, toDate],
-  )
+  const filteredOrders = useMemo(() => {
+    const base = orders.filter((order) => {
+      const matchesTab = activeTab === 'all' || order.status === activeTab
+      const query = searchKeyword.trim().toLowerCase()
+      const matchesQuery =
+        !query ||
+        order.code.toLowerCase().includes(query) ||
+        order.shopOrderCode.toLowerCase().includes(query) ||
+        order.receiver.toLowerCase().includes(query)
+      const matchesFrom =
+        !fromDate || order.rawDate >= new Date(`${fromDate}T00:00:00`)
+      const matchesTo =
+        !toDate || order.rawDate <= new Date(`${toDate}T23:59:59`)
+      return matchesTab && matchesQuery && matchesFrom && matchesTo
+    })
+    const sorted = [...base]
+    if (sortBy === 'oldest') sorted.sort((a, b) => a.rawDate - b.rawDate)
+    else if (sortBy === 'cod_desc') sorted.sort((a, b) => b.cod - a.cod)
+    else if (sortBy === 'fee_desc') sorted.sort((a, b) => b.fee - a.fee)
+    else sorted.sort((a, b) => b.rawDate - a.rawDate)
+    return sorted
+  }, [orders, activeTab, searchKeyword, fromDate, toDate, sortBy])
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const pagedOrders = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredOrders.slice(start, start + pageSize)
+  }, [filteredOrders, safePage, pageSize])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [activeTab, searchKeyword, fromDate, toDate, sortBy, pageSize])
   const totalCod = filteredOrders.reduce((sum, order) => sum + order.cod, 0)
   const totalFee = filteredOrders.reduce((sum, order) => sum + order.fee, 0)
   const allFilteredSelected =
@@ -148,18 +172,26 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
     }
   }
 
-  async function handleBulkCancel() {
+  function handleBulkCancel() {
     const targets = orders.filter(
       (o) =>
         selectedIds.includes(o.id) &&
         !['DELIVERED', 'RETURNED', 'CANCELLED'].includes(o.status),
     )
     if (targets.length === 0) {
-      setActionMsg('Các đơn đã chọn đều đã kết thúc nên không thể hủy.')
+      setActionMsg(
+        isEn
+          ? 'All selected orders are already closed.'
+          : 'Các đơn đã chọn đều đã kết thúc nên không thể hủy.',
+      )
       return
     }
-    if (!window.confirm(`Xác nhận hủy ${targets.length} đơn hàng đã chọn?`))
-      return
+    setConfirmCancelTargets(targets)
+  }
+
+  async function executeBulkCancel() {
+    const targets = confirmCancelTargets
+    if (targets.length === 0) return
     setBulkBusy(true)
     setActionMsg('')
     let ok = 0
@@ -178,8 +210,13 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
       }
     }
     setBulkBusy(false)
+    setConfirmCancelTargets([])
     setSelectedIds([])
-    setActionMsg(`Đã hủy ${ok}/${targets.length} đơn hàng.`)
+    setActionMsg(
+      isEn
+        ? `Cancelled ${ok}/${targets.length} order(s).`
+        : `Đã hủy ${ok}/${targets.length} đơn hàng.`,
+    )
     await loadOrders()
   }
 
@@ -286,19 +323,19 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
     <section className="orders-page">
       <div className="page-heading">
         <div>
-          <h2>Quản lý đơn hàng</h2>
-          <p>Theo dõi và quản lý toàn bộ đơn vận chuyển</p>
+          <h2>{isEn ? 'Order Management' : 'Quản lý đơn hàng'}</h2>
+          <p>{isEn ? 'Track and manage all shipments' : 'Theo dõi và quản lý toàn bộ đơn vận chuyển'}</p>
         </div>
         <button
           className="primary-button"
           type="button"
           onClick={onCreateOrder}
         >
-          + Tạo đơn hàng
+          {isEn ? '+ Create Order' : '+ Tạo đơn hàng'}
         </button>
       </div>
 
-      {loading && <p role="status">Đang tải vận đơn...</p>}
+      {loading && <p role="status">{isEn ? 'Loading orders...' : 'Đang tải vận đơn...'}</p>}
       {loadError && <p role="alert">{loadError}</p>}
       {actionMsg && <p className="login-success">{actionMsg}</p>}
       <div className="order-tabs">
@@ -308,7 +345,7 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
             className={`order-tab ${activeTab === tab.id ? 'order-tab--active' : ''}`}
             onClick={() => setActiveTab(tab.id)}
           >
-            <span>{tab.label}</span>
+            <span>{isEn ? tab.en : tab.vi}</span>
             <strong>
               {(tab.id === 'all'
                 ? orders.length
@@ -321,15 +358,19 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
       <article className="orders-panel">
         <div className="order-filters">
           <label className="filter-field filter-field--search">
-            <span>Mã vận đơn</span>
+            <span>{isEn ? 'Tracking / Receiver' : 'Mã vận đơn'}</span>
             <input
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="Nhập mã vận đơn, mã shop hoặc người nhận"
+              placeholder={
+                isEn
+                  ? 'Tracking code, shop code or receiver'
+                  : 'Nhập mã vận đơn, mã shop hoặc người nhận'
+              }
             />
           </label>
           <label className="filter-field">
-            <span>Từ ngày</span>
+            <span>{isEn ? 'From date' : 'Từ ngày'}</span>
             <input
               type="date"
               value={fromDate}
@@ -337,7 +378,7 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
             />
           </label>
           <label className="filter-field">
-            <span>Đến ngày</span>
+            <span>{isEn ? 'To date' : 'Đến ngày'}</span>
             <input
               type="date"
               value={toDate}
@@ -345,28 +386,29 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
             />
           </label>
           <label className="filter-field">
-            <span>Loại giao</span>
-            <select defaultValue="all">
-              <option value="all">Tất cả</option>
-              <option value="partial">Giao một phần</option>
-              <option value="normal">Giao toàn bộ</option>
+            <span>{isEn ? 'Sort by' : 'Sắp xếp'}</span>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="newest">{isEn ? 'Newest first' : 'Mới nhất'}</option>
+              <option value="oldest">{isEn ? 'Oldest first' : 'Cũ nhất'}</option>
+              <option value="cod_desc">{isEn ? 'Highest COD' : 'COD cao nhất'}</option>
+              <option value="fee_desc">{isEn ? 'Highest Fee' : 'Cước cao nhất'}</option>
             </select>
           </label>
           <div className="filter-actions">
             <button className="secondary-button" onClick={clearFilters}>
-              Xóa lọc
+              {isEn ? 'Clear' : 'Xóa lọc'}
             </button>
             <button
               className="primary-button"
               onClick={() => setSearchKeyword(keyword)}
             >
-              Tìm kiếm
+              {isEn ? 'Search' : 'Tìm kiếm'}
             </button>
           </div>
         </div>
         <div className="orders-toolbar">
           <span>
-            Đã chọn: <strong>{selectedIds.length}</strong>
+            {isEn ? 'Selected:' : 'Đã chọn:'} <strong>{selectedIds.length}</strong>
           </span>
           <div>
             <button
@@ -374,21 +416,21 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
               disabled={selectedIds.length === 0 || bulkBusy}
               onClick={handleBulkCancel}
             >
-              Hủy ({selectedIds.length})
+              {isEn ? 'Cancel' : 'Hủy'} ({selectedIds.length})
             </button>
             <button
               type="button"
               disabled={selectedIds.length === 0}
               onClick={handleBulkPrint}
             >
-              In ({selectedIds.length})
+              {isEn ? 'Print' : 'In'} ({selectedIds.length})
             </button>
             <button
               type="button"
               className="export-button"
               onClick={handleExportCsv}
             >
-              ↓ Xuất dữ liệu ({selectedIds.length || filteredOrders.length})
+              ↓ {isEn ? 'Export CSV' : 'Xuất dữ liệu'} ({selectedIds.length || filteredOrders.length})
             </button>
           </div>
         </div>
@@ -399,25 +441,25 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
                 <th>
                   <input
                     type="checkbox"
-                    aria-label="Chọn tất cả"
+                    aria-label={isEn ? 'Select all' : 'Chọn tất cả'}
                     checked={allFilteredSelected}
                     onChange={toggleSelectAll}
                   />
                 </th>
-                <th>Mã vận đơn</th>
-                <th>Người nhận</th>
-                <th>Địa chỉ chi tiết</th>
-                <th>Nội dung hàng hóa</th>
-                <th>Thời gian tạo đơn</th>
-                <th>Trọng lượng</th>
-                <th>Cước phí</th>
+                <th>{isEn ? 'Tracking' : 'Mã vận đơn'}</th>
+                <th>{isEn ? 'Receiver' : 'Người nhận'}</th>
+                <th>{isEn ? 'Address' : 'Địa chỉ chi tiết'}</th>
+                <th>{isEn ? 'Item' : 'Nội dung hàng hóa'}</th>
+                <th>{isEn ? 'Created' : 'Thời gian tạo đơn'}</th>
+                <th>{isEn ? 'Weight' : 'Trọng lượng'}</th>
+                <th>{isEn ? 'Fee' : 'Cước phí'}</th>
                 <th>COD</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
+                <th>{isEn ? 'Status' : 'Trạng thái'}</th>
+                <th>{isEn ? 'Action' : 'Thao tác'}</th>
               </tr>
             </thead>
             <tbody>
-              {filteredOrders.map((order) => (
+              {pagedOrders.map((order) => (
                 <tr key={order.code}>
                   <td>
                     <input
@@ -467,24 +509,83 @@ function OrdersPage({ onCreateOrder, onSelectOrder, initialTab = 'all', initialT
           </table>
           {!loading && !loadError && filteredOrders.length === 0 && (
             <div className="empty-orders">
-              <div className="empty-box">⌑</div>
-              <h3>Tạm thời chưa có dữ liệu</h3>
-              <p>Hãy thay đổi bộ lọc hoặc tạo đơn hàng mới.</p>
+              <div className="empty-box" style={{ display: 'grid', placeItems: 'center' }}>
+                <InboxIcon size={28} />
+              </div>
+              <h3>{isEn ? 'No orders found' : 'Tạm thời chưa có dữ liệu'}</h3>
+              <p>
+                {isEn
+                  ? 'Try adjusting your filters or create a new order.'
+                  : 'Hãy thay đổi bộ lọc hoặc tạo đơn hàng mới.'}
+              </p>
             </div>
           )}
         </div>
-        <div className="orders-summary">
+        <div className="orders-summary" style={{ flexWrap: 'wrap', gap: 12 }}>
           <span>
-            Hiển thị: <strong>{filteredOrders.length} đơn hàng</strong>
+            {isEn ? 'Showing:' : 'Hiển thị:'}{' '}
+            <strong>
+              {pagedOrders.length}/{filteredOrders.length} {isEn ? 'orders' : 'đơn hàng'}
+            </strong>
           </span>
           <span>
-            COD thực thu: <strong>{totalCod.toLocaleString('vi-VN')} ₫</strong>
+            {isEn ? 'Total COD:' : 'COD thực thu:'}{' '}
+            <strong>{totalCod.toLocaleString('vi-VN')} ₫</strong>
           </span>
           <span>
-            Tổng cước phí: <strong>{totalFee.toLocaleString('vi-VN')} ₫</strong>
+            {isEn ? 'Total Fee:' : 'Tổng cước phí:'}{' '}
+            <strong>{totalFee.toLocaleString('vi-VN')} ₫</strong>
           </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              style={{ minHeight: 34, height: 34, padding: '0 8px', fontSize: 12.5, lineHeight: '34px', borderRadius: 8, border: '1px solid #d7e0ec', background: '#fff' }}
+            >
+              <option value={10}>10 / {isEn ? 'page' : 'trang'}</option>
+              <option value={20}>20 / {isEn ? 'page' : 'trang'}</option>
+              <option value={50}>50 / {isEn ? 'page' : 'trang'}</option>
+            </select>
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ minHeight: 32, height: 32, padding: '0 10px', fontSize: 12 }}
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              ‹
+            </button>
+            <span style={{ fontSize: 12, color: '#475569' }}>
+              {safePage}/{totalPages}
+            </span>
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ minHeight: 32, height: 32, padding: '0 10px', fontSize: 12 }}
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            >
+              ›
+            </button>
+          </div>
         </div>
       </article>
+
+      <ConfirmModal
+        open={confirmCancelTargets.length > 0}
+        title={isEn ? 'Cancel selected orders?' : 'Hủy các đơn hàng đã chọn?'}
+        message={
+          isEn
+            ? `Are you sure you want to cancel ${confirmCancelTargets.length} selected order(s)?`
+            : `Xác nhận hủy ${confirmCancelTargets.length} đơn hàng chưa kết thúc? Thao tác này không thể hoàn tác.`
+        }
+        confirmText={isEn ? 'Confirm cancel' : 'Xác nhận hủy'}
+        cancelText={isEn ? 'Keep' : 'Quay lại'}
+        danger
+        busy={bulkBusy}
+        onCancel={() => setConfirmCancelTargets([])}
+        onConfirm={executeBulkCancel}
+      />
     </section>
   )
 }

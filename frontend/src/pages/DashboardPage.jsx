@@ -4,11 +4,12 @@ import { apiRequest } from '../services/apiClient.js'
 import { getProvinces } from '../services/LocationService.js'
 import useAutoRefresh from '../hooks/useAutoRefresh.js'
 import { onRealtimeStateChange } from '../services/realtimeClient.js'
+import { useI18n } from '../i18n/I18nContext.jsx'
 
 const PERIOD_OPTIONS = [
-  { days: 1, label: 'Hôm nay' },
-  { days: 7, label: '7 ngày qua' },
-  { days: 30, label: '30 ngày qua' },
+  { days: 1, vi: 'Hôm nay', en: 'Today' },
+  { days: 7, vi: '7 ngày qua', en: 'Last 7 days' },
+  { days: 30, vi: '30 ngày qua', en: 'Last 30 days' },
 ]
 
 function formatVnd(value) {
@@ -65,13 +66,13 @@ function formatFullDate(isoDate) {
   return `${d}-${m}-${y}`
 }
 
-function TrendChart({ data, mode }) {
+function TrendChart({ data, mode, isEn }) {
   const [hoverIndex, setHoverIndex] = useState(null)
   const isCod = mode === 'cod'
   const series = [
-    { key: isCod ? 'createdCod' : 'createdCount', label: 'Phát sinh', color: '#f59e0b' },
-    { key: isCod ? 'deliveredCod' : 'deliveredCount', label: 'Thành công', color: '#38bdf8' },
-    { key: isCod ? 'pickedCod' : 'pickedCount', label: 'Đã lấy', color: '#10b981' },
+    { key: isCod ? 'createdCod' : 'createdCount', label: isEn ? 'Created' : 'Phát sinh', color: '#f59e0b' },
+    { key: isCod ? 'deliveredCod' : 'deliveredCount', label: isEn ? 'Delivered' : 'Thành công', color: '#38bdf8' },
+    { key: isCod ? 'pickedCod' : 'pickedCount', label: isEn ? 'Picked up' : 'Đã lấy', color: '#10b981' },
   ]
 
   const allVals = data.flatMap((d) => series.map((s) => Number(d[s.key] || 0)))
@@ -286,6 +287,8 @@ export default function DashboardPage({
   onSelectOrder,
   onNavigate,
 }) {
+  const { lang } = useI18n()
+  const isEn = lang === 'en'
   const [days, setDays] = useState(7)
   const [chartMode, setChartMode] = useState('orders')
   const [issueTab, setIssueTab] = useState('issues')
@@ -349,7 +352,7 @@ export default function DashboardPage({
         <div className="dash-topbar-left">
           <LiveClock />
           <span className="dash-greeting">
-            Xin chào, <strong>{user?.name || 'Bạn'}</strong>
+            {isEn ? 'Hello,' : 'Xin chào,'} <strong>{user?.name || (isEn ? 'there' : 'Bạn')}</strong>
           </span>
         </div>
         <div className="dash-periods">
@@ -360,7 +363,7 @@ export default function DashboardPage({
               className={days === opt.days ? 'is-active' : ''}
               onClick={() => setDays(opt.days)}
             >
-              {opt.label}
+              {isEn ? opt.en : opt.vi}
             </button>
           ))}
         </div>
@@ -382,10 +385,10 @@ export default function DashboardPage({
             <div className="kpi-2x2">
               <article className="kpi-tile is-amber">
                 <div className="kpi-tile-icon">↗</div>
-                <h4>PHÁT SINH</h4>
+                <h4>{isEn ? 'CREATED' : 'PHÁT SINH'}</h4>
                 <div className="kpi-tile-row">
                   <strong>{(kpis?.created?.count ?? 0).toLocaleString('vi-VN')}</strong>
-                  <span>ĐH</span>
+                  <span>{isEn ? 'ORD' : 'ĐH'}</span>
                 </div>
                 <div className="kpi-tile-row is-sub">
                   <strong>{formatVnd(kpis?.created?.cod)}</strong>
@@ -395,10 +398,10 @@ export default function DashboardPage({
 
               <article className="kpi-tile is-teal">
                 <div className="kpi-tile-icon">📦</div>
-                <h4>ĐÃ LẤY</h4>
+                <h4>{isEn ? 'PICKED UP' : 'ĐÃ LẤY'}</h4>
                 <div className="kpi-tile-row">
                   <strong>{(kpis?.pickedUp?.count ?? 0).toLocaleString('vi-VN')}</strong>
-                  <span>ĐH</span>
+                  <span>{isEn ? 'ORD' : 'ĐH'}</span>
                 </div>
                 <div className="kpi-tile-row is-sub">
                   <strong>{formatVnd(kpis?.pickedUp?.cod)}</strong>
@@ -408,10 +411,10 @@ export default function DashboardPage({
 
               <article className="kpi-tile is-blue">
                 <div className="kpi-tile-icon">✓</div>
-                <h4>THÀNH CÔNG</h4>
+                <h4>{isEn ? 'DELIVERED' : 'THÀNH CÔNG'}</h4>
                 <div className="kpi-tile-row">
                   <strong>{(kpis?.delivered?.count ?? 0).toLocaleString('vi-VN')}</strong>
-                  <span>ĐH</span>
+                  <span>{isEn ? 'ORD' : 'ĐH'}</span>
                 </div>
                 <div className="kpi-tile-row is-sub">
                   <strong>{formatVnd(kpis?.delivered?.cod)}</strong>
@@ -421,14 +424,14 @@ export default function DashboardPage({
 
               <article className="kpi-tile is-green">
                 <div className="kpi-tile-icon">₫</div>
-                <h4>PHÍ VẬN CHUYỂN</h4>
+                <h4>{isEn ? 'SHIPPING FEE' : 'PHÍ VẬN CHUYỂN'}</h4>
                 <div className="kpi-tile-row">
                   <strong>{formatVnd(kpis?.shippingFee?.deliveryFee)}</strong>
-                  <span>GIAO</span>
+                  <span>{isEn ? 'DELIV' : 'GIAO'}</span>
                 </div>
                 <div className="kpi-tile-row is-sub">
                   <strong>{formatVnd(kpis?.shippingFee?.returnFee)}</strong>
-                  <span>HOÀN</span>
+                  <span>{isEn ? 'RETURN' : 'HOÀN'}</span>
                 </div>
               </article>
             </div>
@@ -436,9 +439,11 @@ export default function DashboardPage({
             <article className="panel trend-panel">
               <div className="panel-heading">
                 <div>
-                  <h3>Xu hướng Hàng - Tiền</h3>
+                  <h3>{isEn ? 'Order & Cash Trend' : 'Xu hướng Hàng - Tiền'}</h3>
                   <p>
-                    Biến động trong {days === 1 ? 'hôm nay' : `${days} ngày gần nhất`} (theo giờ VN)
+                    {isEn
+                      ? `Activity in the last ${days} day(s) (VN time)`
+                      : `Biến động trong ${days === 1 ? 'hôm nay' : `${days} ngày gần nhất`} (theo giờ VN)`}
                   </p>
                 </div>
                 <div className="trend-switch">
@@ -447,18 +452,18 @@ export default function DashboardPage({
                     className={chartMode === 'orders' ? 'is-active' : ''}
                     onClick={() => setChartMode('orders')}
                   >
-                    Đơn hàng
+                    {isEn ? 'Orders' : 'Đơn hàng'}
                   </button>
                   <button
                     type="button"
                     className={chartMode === 'cod' ? 'is-active' : ''}
                     onClick={() => setChartMode('cod')}
                   >
-                    Tiền COD
+                    {isEn ? 'COD Value' : 'Tiền COD'}
                   </button>
                 </div>
               </div>
-              <TrendChart data={data.trend || []} mode={chartMode} />
+              <TrendChart data={data.trend || []} mode={chartMode} isEn={isEn} />
             </article>
           </div>
 

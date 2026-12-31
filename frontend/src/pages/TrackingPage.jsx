@@ -79,7 +79,9 @@ export default function TrackingPage({ onBackToLogin }) {
     <main className="tracking-shell">
       <header className="tracking-topbar">
         <div className="tracking-brand">
-          <img src={hnExpressLogo} alt="HN Express" />
+          <div className="tracking-brand-logo">
+            <img src={hnExpressLogo} alt="HN Express" />
+          </div>
           <span>Tra cứu vận đơn</span>
         </div>
         <button type="button" className="secondary-button" onClick={onBackToLogin}>
@@ -119,25 +121,31 @@ export default function TrackingPage({ onBackToLogin }) {
 
               {activeStep >= 0 && (
                 <ul className="tracking-stepper">
-                  {JOURNEY_STEPS.map((step, index) => (
-                    <li
-                      key={step.key}
-                      className={
-                        index < activeStep
-                          ? 'done'
-                          : index === activeStep
-                            ? 'active'
-                            : ''
-                      }
-                    >
-                      <b>{index < activeStep ? '✓' : index + 1}</b>
-                      <span>{step.label}</span>
-                    </li>
-                  ))}
+                  {JOURNEY_STEPS.map((step, index) => {
+                    const isCompleted =
+                      index < activeStep || result.currentStatus === 'DELIVERED'
+                    const isCurrent =
+                      index === activeStep && result.currentStatus !== 'DELIVERED'
+                    return (
+                      <li
+                        key={step.key}
+                        className={
+                          isCompleted
+                            ? 'done'
+                            : isCurrent
+                              ? 'active'
+                              : ''
+                        }
+                      >
+                        <b>{isCompleted ? '✓' : index + 1}</b>
+                        <span>{step.label}</span>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
 
-              <div className="order-detail-grid" style={{ marginBottom: 0 }}>
+              <div className="order-detail-grid tracking-meta-grid">
                 <div>
                   <p><strong>Người gửi:</strong> {result.senderName} ({result.senderPhone})</p>
                   <p><strong>Người nhận:</strong> {result.receiverName} ({result.receiverPhone})</p>
@@ -145,7 +153,7 @@ export default function TrackingPage({ onBackToLogin }) {
                 </div>
                 <div>
                   <p><strong>Hàng hóa:</strong> {result.itemSummary} ({Number(result.totalWeight)} kg)</p>
-                  <p><strong>Dịch vụ:</strong> {result.serviceType}</p>
+                  <p><strong>Dịch vụ:</strong> {({ STANDARD: 'Tiêu chuẩn', EXPRESS: 'Nhanh', SAME_DAY: 'Hỏa tốc trong ngày' })[result.serviceType] || result.serviceType}</p>
                   <p><strong>Số lần giao:</strong> {result.attemptCount}/3</p>
                 </div>
               </div>

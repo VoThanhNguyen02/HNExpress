@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { apiRequest, clearSession, getSession, saveSession } from './services/api.js'
-import { disconnectShipperRealtime, subscribeShipperRealtime } from './services/realtime.js'
+import {
+  apiRequest,
+  clearSession,
+  getSession,
+  saveSession,
+} from './services/api.js'
+import {
+  disconnectShipperRealtime,
+  subscribeShipperRealtime,
+} from './services/realtime.js'
 import DeliverPodSheet from './components/DeliverPodSheet.jsx'
 
 const STATUS_LABELS = {
@@ -51,6 +59,7 @@ function getLocation() {
 function LoginScreen({ onLogin, initialEmail = '', notice = '' }) {
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -66,7 +75,9 @@ function LoginScreen({ onLogin, initialEmail = '', notice = '' }) {
       })
       const roles = result?.user?.roles || []
       if (!roles.includes('SHIPPER')) {
-        throw new Error('Tài khoản này chưa có quyền SHIPPER. Vui lòng tạo tài khoản shipper trên trang Admin.')
+        throw new Error(
+          'Tài khoản này chưa có quyền SHIPPER. Vui lòng tạo tài khoản shipper trên trang Admin.',
+        )
       }
       saveSession(result)
       onLogin(result)
@@ -83,7 +94,11 @@ function LoginScreen({ onLogin, initialEmail = '', notice = '' }) {
         <div className="brand-mark">HNX</div>
         <h1>HNExpress Shipper</h1>
         <p className="muted">Ứng dụng dành cho nhân viên giao nhận</p>
-        {notice && <p className="toast" style={{ marginBottom: 12 }}>{notice}</p>}
+        {notice && (
+          <p className="toast login-toast">
+            {notice}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="stack">
           <label className="field">
@@ -99,15 +114,27 @@ function LoginScreen({ onLogin, initialEmail = '', notice = '' }) {
           <label className="field">
             <span>Mật khẩu</span>
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu"
               required
             />
           </label>
+          <button
+            type="button"
+            className="btn btn-soft"
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((current) => !current)}
+          >
+            {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          </button>
           {error && <p className="alert">{error}</p>}
-          <button className="btn btn-primary btn-lg" type="submit" disabled={loading}>
+          <button
+            className="btn btn-primary btn-lg"
+            type="submit"
+            disabled={loading}
+          >
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>
         </form>
@@ -123,6 +150,7 @@ function ActivateScreen({ token, onActivated, onCancel }) {
   const [error, setError] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPasswords, setShowPasswords] = useState(false)
 
   useEffect(() => {
     apiRequest(`/api/shipper/activate/${encodeURIComponent(token)}`)
@@ -131,7 +159,8 @@ function ActivateScreen({ token, onActivated, onCancel }) {
         if (err?.data?.alreadyActivated) {
           onActivated(
             err.data.email || '',
-            err.data.message || 'Tài khoản đã được kích hoạt. Vui lòng đăng nhập!',
+            err.data.message ||
+              'Tài khoản đã được kích hoạt. Vui lòng đăng nhập!',
           )
           return
         }
@@ -176,7 +205,11 @@ function ActivateScreen({ token, onActivated, onCancel }) {
         {!loading && error && !info && (
           <div className="stack">
             <p className="alert">{error}</p>
-            <button type="button" className="btn btn-primary btn-lg" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={onCancel}
+            >
               Về màn đăng nhập
             </button>
           </div>
@@ -184,7 +217,7 @@ function ActivateScreen({ token, onActivated, onCancel }) {
 
         {!loading && info && (
           <form onSubmit={handleSubmit} className="stack">
-            <p className="muted" style={{ marginBottom: 4 }}>
+            <p className="muted activate-summary">
               <strong>{info.shipperCode}</strong> · {info.fullName}
               <br />
               {info.email}
@@ -195,7 +228,7 @@ function ActivateScreen({ token, onActivated, onCancel }) {
             <label className="field">
               <span>Mật khẩu mới (tối thiểu 8 ký tự)</span>
               <input
-                type="password"
+                type={showPasswords ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Nhập mật khẩu mới"
@@ -205,15 +238,27 @@ function ActivateScreen({ token, onActivated, onCancel }) {
             <label className="field">
               <span>Xác nhận mật khẩu</span>
               <input
-                type="password"
+                type={showPasswords ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Nhập lại mật khẩu mới"
                 required
               />
             </label>
+            <button
+              type="button"
+              className="btn btn-soft"
+              aria-pressed={showPasswords}
+              onClick={() => setShowPasswords((current) => !current)}
+            >
+              {showPasswords ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            </button>
             {error && <p className="alert">{error}</p>}
-            <button className="btn btn-primary btn-lg" type="submit" disabled={submitting}>
+            <button
+              className="btn btn-primary btn-lg"
+              type="submit"
+              disabled={submitting}
+            >
               {submitting ? 'Đang kích hoạt...' : 'Kích hoạt tài khoản'}
             </button>
           </form>
@@ -240,7 +285,8 @@ export default function App() {
       setInstallPrompt(event)
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+    return () =>
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   }, [])
 
   async function handleInstallApp() {
@@ -253,6 +299,8 @@ export default function App() {
   const [orders, setOrders] = useState([])
   const [tab, setTab] = useState('tasks')
   const [orderFilter, setOrderFilter] = useState('active')
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [taskFilter, setTaskFilter] = useState('all')
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState('')
@@ -260,7 +308,9 @@ export default function App() {
   const [failingOrder, setFailingOrder] = useState(null)
   const [deliveringOrder, setDeliveringOrder] = useState(null)
   const [returningOrder, setReturningOrder] = useState(null)
-  const [failReasonCode, setFailReasonCode] = useState(FAIL_REASON_OPTIONS[0].code)
+  const [failReasonCode, setFailReasonCode] = useState(
+    FAIL_REASON_OPTIONS[0].code,
+  )
   const [customReason, setCustomReason] = useState('')
 
   useEffect(() => {
@@ -269,7 +319,8 @@ export default function App() {
       setSession(null)
     }
     window.addEventListener('hnx-shipper:unauthorized', onUnauthorized)
-    return () => window.removeEventListener('hnx-shipper:unauthorized', onUnauthorized)
+    return () =>
+      window.removeEventListener('hnx-shipper:unauthorized', onUnauthorized)
   }, [])
 
   function showToast(message) {
@@ -302,7 +353,8 @@ export default function App() {
   }, [session])
 
   useEffect(() => {
-    if (!session || busyId || deliveringOrder || failingOrder || returningOrder) return undefined
+    if (!session || busyId || deliveringOrder || failingOrder || returningOrder)
+      return undefined
     let inFlight = false
     let debounceTimer = null
 
@@ -343,7 +395,8 @@ export default function App() {
     () =>
       orders.filter(
         (o) =>
-          (o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+          (o.assignmentStatus === 'ASSIGNED' ||
+            o.assignmentStatus === 'ACCEPTED') &&
           o.currentStatus !== 'DELIVERY_FAILED' &&
           o.currentStatus !== 'RETURNING',
       ).length,
@@ -355,7 +408,8 @@ export default function App() {
       orders.filter(
         (o) =>
           o.currentStatus === 'RETURNING' ||
-          ((o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+          ((o.assignmentStatus === 'ASSIGNED' ||
+            o.assignmentStatus === 'ACCEPTED') &&
             o.currentStatus === 'DELIVERY_FAILED'),
       ).length,
     [orders],
@@ -366,7 +420,8 @@ export default function App() {
       return orders.filter(
         (o) =>
           o.currentStatus === 'RETURNING' ||
-          ((o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+          ((o.assignmentStatus === 'ASSIGNED' ||
+            o.assignmentStatus === 'ACCEPTED') &&
             o.currentStatus === 'DELIVERY_FAILED'),
       )
     }
@@ -374,17 +429,86 @@ export default function App() {
       return orders.filter(
         (o) =>
           ['DELIVERED', 'RETURNED', 'CANCELLED'].includes(o.currentStatus) ||
-          (o.assignmentStatus === 'COMPLETED' && o.currentStatus !== 'RETURNING'),
+          (o.assignmentStatus === 'COMPLETED' &&
+            o.currentStatus !== 'RETURNING'),
       )
     }
     return orders.filter(
       (o) =>
-        (o.assignmentStatus === 'ASSIGNED' || o.assignmentStatus === 'ACCEPTED') &&
+        (o.assignmentStatus === 'ASSIGNED' ||
+          o.assignmentStatus === 'ACCEPTED') &&
         o.currentStatus !== 'DELIVERY_FAILED' &&
         o.currentStatus !== 'RETURNING',
     )
   }, [orders, orderFilter])
+  const visibleOrders = useMemo(() => {
+    const normalize = (value) =>
+      String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim()
 
+    const query = normalize(searchKeyword)
+
+    return filteredOrders.filter((order) => {
+      const matchesSearch =
+        !query ||
+        [order.trackingNumber, order.receiverName, order.receiverPhone].some(
+          (value) => normalize(value).includes(query),
+        )
+
+      const matchesTask =
+        orderFilter !== 'active' ||
+        taskFilter === 'all' ||
+        (taskFilter === 'pickup' &&
+          ['CREATED', 'WAITING_PICKUP'].includes(order.currentStatus)) ||
+        (taskFilter === 'delivery' &&
+          ['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(order.currentStatus))
+
+      return matchesSearch && matchesTask
+    })
+  }, [filteredOrders, searchKeyword, taskFilter, orderFilter])
+  function getCustomerMessage(order) {
+    return `Shipper HNExpress sắp giao đơn ${order.trackingNumber}. Anh/chị để ý điện thoại giúp em. Cảm ơn anh/chị!`
+  }
+  function getSmsLink(order) {
+    const phone = String(order.receiverPhone ?? '').replace(/[\s().-]/g, '')
+
+    const recipient = /^0[0-9]{9}$/.test(phone) ? `+84${phone.slice(1)}` : phone
+
+    const message = encodeURIComponent(getCustomerMessage(order))
+
+    return `sms:${recipient}?body=${message}`
+  }
+  async function copyCustomerMessage(order) {
+    try {
+      const message = getCustomerMessage(order)
+      await navigator.clipboard.writeText(message)
+      showToast(
+        'Đã sao chép lời nhắn. Mở Zalo và dán vào cuộc trò chuyện của khách.',
+      )
+    } catch {
+      showToast('Không thể sao chép lời nhắn. Vui lòng thử lại.')
+    }
+  }
+  async function copyAddress(address) {
+    if (!address?.trim()) {
+      showToast('Đơn này chưa có địa chỉ.')
+      return
+    }
+
+    try {
+      await navigator.clipboard.writeText(address.trim())
+      showToast('Đã sao chép địa chỉ.')
+    } catch {
+      showToast(
+        'Không thể sao chép. Vui lòng chọn địa chỉ và sao chép thủ công.',
+      )
+    }
+  }
   async function toggleStatus() {
     if (!profile || profile.workingStatus === 'SUSPENDED') return
     const next = profile.workingStatus === 'OFFLINE' ? 'AVAILABLE' : 'OFFLINE'
@@ -394,7 +518,11 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ workingStatus: next }),
       })
-      showToast(next === 'AVAILABLE' ? 'Đã bật sẵn sàng nhận đơn' : 'Đã chuyển ngoại tuyến')
+      showToast(
+        next === 'AVAILABLE'
+          ? 'Đã bật sẵn sàng nhận đơn'
+          : 'Đã chuyển ngoại tuyến',
+      )
       await refreshAll()
     } catch (err) {
       setError(err.message)
@@ -449,7 +577,9 @@ export default function App() {
   async function handleConfirmFail(event) {
     event.preventDefault()
     if (!failingOrder) return
-    const selected = FAIL_REASON_OPTIONS.find((opt) => opt.code === failReasonCode) || FAIL_REASON_OPTIONS[0]
+    const selected =
+      FAIL_REASON_OPTIONS.find((opt) => opt.code === failReasonCode) ||
+      FAIL_REASON_OPTIONS[0]
     const note = customReason.trim()
     if (selected.code === 'OTHER' && !note) {
       setError('Vui lòng nhập lý do giao thất bại cụ thể.')
@@ -465,7 +595,11 @@ export default function App() {
     await runAction(
       failingOrder.orderId,
       'fail',
-      { failureReasonCode: selected.code, failureReason: reasonText, ...coords },
+      {
+        failureReasonCode: selected.code,
+        failureReason: reasonText,
+        ...coords,
+      },
       'Đã ghi nhận giao thất bại',
     )
     setFailingOrder(null)
@@ -502,10 +636,18 @@ export default function App() {
   if (!session) {
     return (
       <>
-        <LoginScreen onLogin={setSession} initialEmail={loginEmail} notice={loginNotice} />
+        <LoginScreen
+          onLogin={setSession}
+          initialEmail={loginEmail}
+          notice={loginNotice}
+        />
         {installPrompt && (
-          <div style={{ position: 'fixed', bottom: 16, left: 16, right: 16, display: 'flex', justifyContent: 'center' }}>
-            <button type="button" className="btn btn-primary btn-lg" style={{ maxWidth: 390, boxShadow: '0 8px 24px rgba(37,99,235,0.35)' }} onClick={handleInstallApp}>
+          <div className="install-banner">
+            <button
+              type="button"
+              className="btn btn-primary btn-lg install-banner-btn"
+              onClick={handleInstallApp}
+            >
               📲 Cài app về điện thoại
             </button>
           </div>
@@ -520,7 +662,9 @@ export default function App() {
         <div>
           <div className="header-brand">HNX Shipper</div>
           <div className="header-sub">
-            {profile ? `${profile.shipperCode} · ${profile.fullName}` : 'Đang tải...'}
+            {profile
+              ? `${profile.shipperCode} · ${profile.fullName}`
+              : 'Đang tải...'}
           </div>
         </div>
         {profile && (
@@ -545,7 +689,11 @@ export default function App() {
         {toast && <div className="toast">{toast}</div>}
         {error && <div className="alert">{error}</div>}
         {installPrompt && (
-          <button type="button" className="btn btn-primary btn-lg" onClick={handleInstallApp}>
+          <button
+            type="button"
+            className="btn btn-primary btn-lg"
+            onClick={handleInstallApp}
+          >
             📲 Cài HNExpress Shipper về máy
           </button>
         )}
@@ -589,17 +737,58 @@ export default function App() {
               >
                 Đã xong
               </button>
-              <button type="button" className="refresh-btn" onClick={refreshAll} disabled={loading}>
+              <button
+                type="button"
+                className="refresh-btn"
+                onClick={refreshAll}
+                disabled={loading}
+              >
                 ↻
               </button>
             </div>
+            <label className="field">
+              <span>Tìm đơn hàng</span>
+              <input
+                type="search"
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+                placeholder="Mã đơn / 4 số cuối mã / tên / SĐT người nhận"
+              />
+            </label>
 
+            {orderFilter === 'active' && (
+              <div className="segment">
+                <button
+                  type="button"
+                  className={taskFilter === 'all' ? 'active' : ''}
+                  onClick={() => setTaskFilter('all')}
+                >
+                  Tất cả
+                </button>
+                <button
+                  type="button"
+                  className={taskFilter === 'pickup' ? 'active' : ''}
+                  onClick={() => setTaskFilter('pickup')}
+                >
+                  Cần lấy
+                </button>
+                <button
+                  type="button"
+                  className={taskFilter === 'delivery' ? 'active' : ''}
+                  onClick={() => setTaskFilter('delivery')}
+                >
+                  Cần giao
+                </button>
+              </div>
+            )}
             <div className="orders-list-grid">
-              {filteredOrders.map((order) => {
+              {visibleOrders.map((order) => {
                 const isBusy = busyId === order.orderId
                 const mapsQuery = encodeURIComponent(order.receiverAddress)
                 const returnMapsQuery = encodeURIComponent(order.senderAddress)
-                const isActive = order.assignmentStatus === 'ASSIGNED' || order.assignmentStatus === 'ACCEPTED'
+                const isActive =
+                  order.assignmentStatus === 'ASSIGNED' ||
+                  order.assignmentStatus === 'ACCEPTED'
                 const isReturning = order.currentStatus === 'RETURNING'
                 const isCancelled = order.currentStatus === 'CANCELLED'
                 return (
@@ -607,63 +796,126 @@ export default function App() {
                     <div className="order-card-top">
                       <div>
                         <strong className="code">{order.trackingNumber}</strong>
-                        {order.shopOrderCode && <div className="tiny">Shop: {order.shopOrderCode}</div>}
+                        {order.shopOrderCode && (
+                          <div className="tiny">
+                            Shop: {order.shopOrderCode}
+                          </div>
+                        )}
                       </div>
                       <span className={`badge badge-${order.currentStatus}`}>
-                        {STATUS_LABELS[order.currentStatus] || order.currentStatus}
+                        {STATUS_LABELS[order.currentStatus] ||
+                          order.currentStatus}
                       </span>
                     </div>
-
+                    <div className="order-cod">
+                      <span>
+                        {order.currentStatus === 'DELIVERED'
+                          ? 'COD của đơn đã giao'
+                          : ['CANCELLED', 'RETURNING', 'RETURNED'].includes(
+                                order.currentStatus,
+                              )
+                            ? 'COD tham khảo — không thu'
+                            : 'COD cần thu khi giao thành công'}
+                      </span>
+                      <strong>{formatMoney(order.codAmount)}</strong>
+                    </div>
                     <div className="order-info">
-                      <div><strong>Nhận:</strong> {order.receiverName} · <a href={`tel:${order.receiverPhone}`}>{order.receiverPhone}</a></div>
-                      <div><strong>Đ/C:</strong> {order.receiverAddress}</div>
-                      <div><strong>Hàng:</strong> {order.itemSummary} ({Number(order.totalWeight)} kg)</div>
-                      <div className="money-row">
-                        <span>COD: <strong>{formatMoney(order.codAmount)}</strong></span>
-                        <span>Lần giao: <strong>{order.attemptCount}/3</strong></span>
+                      <div>
+                        <strong>Nhận:</strong> {order.receiverName} ·{' '}
+                        <a href={`tel:${order.receiverPhone}`}>
+                          {order.receiverPhone}
+                        </a>
                       </div>
-                      {order.note && <div className="tiny">Ghi chú: {order.note}</div>}
+                      <div>
+                        <strong>Đ/C:</strong> {order.receiverAddress}
+                        <button
+                          type="button"
+                          className="btn btn-soft"
+                          onClick={() => copyAddress(order.receiverAddress)}
+                        >
+                          Sao chép địa chỉ
+                        </button>
+                      </div>
+                      <div>
+                        <strong>Hàng:</strong> {order.itemSummary} (
+                        {Number(order.totalWeight)} kg)
+                      </div>
+                      <div className="money-row">
+                        <span>
+                          Lần giao: <strong>{order.attemptCount}/3</strong>
+                        </span>
+                      </div>
+                      {order.note && (
+                        <div className="tiny">Ghi chú: {order.note}</div>
+                      )}
                     </div>
 
                     {isCancelled && (
-                      <div className="alert" style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', marginTop: 4 }}>
+                      <div className="alert alert-cancelled">
                         ⊘ Đơn hàng đã bị hủy — vui lòng không đi giao.
                       </div>
                     )}
 
                     {isReturning && (
-                      <div
-                        className="order-info"
-                        style={{
-                          background: '#fff7ed',
-                          border: '1px solid #fdba74',
-                          borderRadius: 10,
-                          padding: 10,
-                        }}
-                      >
-                        <div style={{ color: '#c2410c', fontWeight: 700, marginBottom: 4 }}>
+                      <div className="order-info return-address-box">
+                        <div className="return-address-title">
                           ↩ Địa chỉ hoàn trả (Kho / Người gửi)
                         </div>
                         <div>
                           <strong>Người gửi:</strong> {order.senderName} ·{' '}
-                          <a href={`tel:${order.senderPhone}`}>{order.senderPhone}</a>
+                          <a href={`tel:${order.senderPhone}`}>
+                            {order.senderPhone}
+                          </a>
                         </div>
-                        <div><strong>Đ/C hoàn:</strong> {order.senderAddress}</div>
+                        <div>
+                          <strong>Đ/C hoàn:</strong> {order.senderAddress}
+                        </div>
                       </div>
                     )}
 
                     {!isCancelled && !isReturning && (
                       <div className="quick-links">
-                        <a className="btn btn-soft" href={`tel:${order.receiverPhone}`}>📞 Gọi nhận</a>
-                        <a className="btn btn-soft" href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery}`} target="_blank" rel="noreferrer">🗺 Chỉ đường</a>
+                        <a
+                          className="btn btn-soft"
+                          href={`tel:${order.receiverPhone}`}
+                        >
+                          📞 Gọi nhận
+                        </a>
+                        <button
+                          type="button"
+                          className="btn btn-soft"
+                          onClick={() => copyCustomerMessage(order)}
+                        >
+                          Sao chép lời nhắn Zalo
+                        </button>
+                        {order.receiverPhone && (
+                          <a className="btn btn-soft" href={getSmsLink(order)}>
+                            Mở SMS mẫu
+                          </a>
+                        )}
+                        <a
+                          className="btn btn-soft"
+                          href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          🗺 Chỉ đường
+                        </a>
                       </div>
                     )}
 
                     {isReturning && (
                       <>
                         <div className="quick-links">
-                          <a className="btn btn-soft" href={`tel:${order.senderPhone}`}>📞 Gọi shop</a>
-                          <a className="btn btn-soft" href={`https://www.google.com/maps/search/?api=1&query=${returnMapsQuery}`} target="_blank" rel="noreferrer">🗺 Đường trả shop</a>
+                          <a href={`tel:${order.senderPhone}`}>📞 Gọi shop</a>
+                          <a
+                            className="btn btn-soft"
+                            href={`https://www.google.com/maps/search/?api=1&query=${returnMapsQuery}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            🗺 Đường trả shop
+                          </a>
                         </div>
                         <div className="action-grid">
                           <button
@@ -681,55 +933,120 @@ export default function App() {
                       <div className="action-grid">
                         {order.assignmentStatus === 'ASSIGNED' && (
                           <>
-                            <button className="btn btn-primary" disabled={isBusy} onClick={() => runAction(order.orderId, 'accept', null, 'Đã nhận đơn!')}>
+                            <button
+                              className="btn btn-primary"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  order.orderId,
+                                  'accept',
+                                  null,
+                                  'Đã nhận đơn!',
+                                )
+                              }
+                            >
                               Nhận đơn
                             </button>
-                            <button className="btn btn-outline" disabled={isBusy} onClick={() => runAction(order.orderId, 'reject', null, 'Đã từ chối đơn')}>
+                            <button
+                              className="btn btn-outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  order.orderId,
+                                  'reject',
+                                  null,
+                                  'Đã từ chối đơn',
+                                )
+                              }
+                            >
                               Từ chối
                             </button>
                           </>
                         )}
 
-                        {order.assignmentStatus === 'ACCEPTED' && ['CREATED', 'WAITING_PICKUP'].includes(order.currentStatus) && (
-                          <button className="btn btn-primary span-2" disabled={isBusy} onClick={() => runAction(order.orderId, 'pickup', null, 'Đã xác nhận lấy hàng!')}>
-                            Xác nhận đã lấy hàng
-                          </button>
-                        )}
-
-                        {order.assignmentStatus === 'ACCEPTED' && ['PICKED_UP', 'AT_ORIGIN_WAREHOUSE', 'AT_DESTINATION_WAREHOUSE', 'DELIVERY_FAILED'].includes(order.currentStatus) && (
-                          <button className="btn btn-primary span-2" disabled={isBusy} onClick={() => runAction(order.orderId, 'out-for-delivery', null, 'Bắt đầu đi giao!')}>
-                            Bắt đầu đi giao
-                          </button>
-                        )}
-
-                        {order.assignmentStatus === 'ACCEPTED' && ['OUT_FOR_DELIVERY', 'PICKED_UP', 'DELIVERY_FAILED'].includes(order.currentStatus) && (
-                          <>
-                            <button className="btn btn-success" disabled={isBusy} onClick={() => setDeliveringOrder(order)}>
-                              ✓ Giao xong
-                            </button>
+                        {order.assignmentStatus === 'ACCEPTED' &&
+                          ['CREATED', 'WAITING_PICKUP'].includes(
+                            order.currentStatus,
+                          ) && (
                             <button
-                              className="btn btn-danger"
+                              className="btn btn-primary span-2"
                               disabled={isBusy}
-                              onClick={() => {
-                                setFailReasonCode(FAIL_REASON_OPTIONS[0].code)
-                                setCustomReason('')
-                                setFailingOrder(order)
-                              }}
+                              onClick={() =>
+                                runAction(
+                                  order.orderId,
+                                  'pickup',
+                                  null,
+                                  'Đã xác nhận lấy hàng!',
+                                )
+                              }
                             >
-                              ✕ Thất bại
+                              Xác nhận đã lấy hàng
                             </button>
-                          </>
-                        )}
+                          )}
+
+                        {order.assignmentStatus === 'ACCEPTED' &&
+                          [
+                            'PICKED_UP',
+                            'AT_ORIGIN_WAREHOUSE',
+                            'AT_DESTINATION_WAREHOUSE',
+                            'DELIVERY_FAILED',
+                          ].includes(order.currentStatus) && (
+                            <button
+                              className="btn btn-primary span-2"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  order.orderId,
+                                  'out-for-delivery',
+                                  null,
+                                  'Bắt đầu đi giao!',
+                                )
+                              }
+                            >
+                              Bắt đầu đi giao
+                            </button>
+                          )}
+
+                        {order.assignmentStatus === 'ACCEPTED' &&
+                          [
+                            'OUT_FOR_DELIVERY',
+                            'PICKED_UP',
+                            'DELIVERY_FAILED',
+                          ].includes(order.currentStatus) && (
+                            <>
+                              <button
+                                className="btn btn-success"
+                                disabled={isBusy}
+                                onClick={() => setDeliveringOrder(order)}
+                              >
+                                ✓ Giao xong
+                              </button>
+                              <button
+                                className="btn btn-danger"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setFailReasonCode(FAIL_REASON_OPTIONS[0].code)
+                                  setCustomReason('')
+                                  setFailingOrder(order)
+                                }}
+                              >
+                                ✕ Thất bại
+                              </button>
+                            </>
+                          )}
                       </div>
                     )}
                   </article>
                 )
               })}
 
-              {!loading && filteredOrders.length === 0 && (
+              {!loading && visibleOrders.length === 0 && (
                 <div className="empty">
                   <strong>Chưa có đơn nào</strong>
-                  <p>Khi điều phối phân công đơn cho bạn, đơn sẽ hiện ngay tại đây.</p>
+                  <p>
+                    Khi điều phối phân công đơn cho bạn, đơn sẽ hiện ngay tại
+                    đây.
+                  </p>
                 </div>
               )}
             </div>
@@ -747,7 +1064,8 @@ export default function App() {
               <h3>{formatMoney(profile?.codCollectedToday)}</h3>
             </article>
             <p className="muted center">
-              Mỗi đơn có COD khi bấm “✓ Giao xong” sẽ tự cộng vào đây để cuối ngày bàn giao về bưu cục.
+              Mỗi đơn có COD khi bấm “✓ Giao xong” sẽ tự cộng vào đây để cuối
+              ngày bàn giao về bưu cục.
             </p>
           </section>
         )}
@@ -756,13 +1074,27 @@ export default function App() {
           <section className="stack">
             <article className="panel-card">
               <h3>{profile?.fullName}</h3>
-              <p><strong>Mã shipper:</strong> {profile?.shipperCode}</p>
-              <p><strong>Email:</strong> {profile?.email}</p>
-              <p><strong>SĐT:</strong> {profile?.phone || '-'}</p>
-              <p><strong>Phương tiện:</strong> {profile?.vehicleType || '-'}</p>
-              <p><strong>Biển số:</strong> {profile?.licensePlate || '-'}</p>
+              <p>
+                <strong>Mã shipper:</strong> {profile?.shipperCode}
+              </p>
+              <p>
+                <strong>Email:</strong> {profile?.email}
+              </p>
+              <p>
+                <strong>SĐT:</strong> {profile?.phone || '-'}
+              </p>
+              <p>
+                <strong>Phương tiện:</strong> {profile?.vehicleType || '-'}
+              </p>
+              <p>
+                <strong>Biển số:</strong> {profile?.licensePlate || '-'}
+              </p>
             </article>
-            <button type="button" className="btn btn-danger btn-lg" onClick={handleLogout}>
+            <button
+              type="button"
+              className="btn btn-danger btn-lg"
+              onClick={handleLogout}
+            >
               Đăng xuất
             </button>
           </section>
@@ -792,7 +1124,10 @@ export default function App() {
         <div className="sheet-backdrop">
           <form className="sheet" onSubmit={handleConfirmFail}>
             <h3>Báo giao thất bại</h3>
-            <p className="muted">{failingOrder.trackingNumber} (Lần {failingOrder.attemptCount + 1}/3)</p>
+            <p className="muted">
+              {failingOrder.trackingNumber} (Lần {failingOrder.attemptCount + 1}
+              /3)
+            </p>
             <div className="reason-list">
               {FAIL_REASON_OPTIONS.map((opt) => (
                 <button
@@ -819,24 +1154,46 @@ export default function App() {
               onChange={(e) => setCustomReason(e.target.value)}
             />
             {failingOrder.attemptCount >= 2 && (
-              <p className="alert">Đây là lần 3: đơn sẽ tự động chuyển sang Đang hoàn hàng.</p>
+              <p className="alert">
+                Đây là lần 3: đơn sẽ tự động chuyển sang Đang hoàn hàng.
+              </p>
             )}
             <div className="action-grid">
-              <button type="button" className="btn btn-outline" onClick={() => setFailingOrder(null)}>Hủy</button>
-              <button type="submit" className="btn btn-danger">Xác nhận</button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setFailingOrder(null)}
+              >
+                Hủy
+              </button>
+              <button type="submit" className="btn btn-danger">
+                Xác nhận
+              </button>
             </div>
           </form>
         </div>
       )}
 
       <nav className="bottom-nav">
-        <button type="button" className={tab === 'tasks' ? 'active' : ''} onClick={() => setTab('tasks')}>
+        <button
+          type="button"
+          className={tab === 'tasks' ? 'active' : ''}
+          onClick={() => setTab('tasks')}
+        >
           📦<span>Nhiệm vụ</span>
         </button>
-        <button type="button" className={tab === 'cod' ? 'active' : ''} onClick={() => setTab('cod')}>
+        <button
+          type="button"
+          className={tab === 'cod' ? 'active' : ''}
+          onClick={() => setTab('cod')}
+        >
           💵<span>COD</span>
         </button>
-        <button type="button" className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}>
+        <button
+          type="button"
+          className={tab === 'profile' ? 'active' : ''}
+          onClick={() => setTab('profile')}
+        >
           👤<span>Tôi</span>
         </button>
       </nav>

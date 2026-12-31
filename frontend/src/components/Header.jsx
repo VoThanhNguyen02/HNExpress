@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import UserMenu from './UserMenu.jsx'
+import { BellIcon, MenuIcon } from './Icons.jsx'
 import { apiRequest } from '../services/apiClient.js'
+import { useI18n } from '../i18n/I18nContext.jsx'
+import useAutoRefresh from '../hooks/useAutoRefresh.js'
 
 const pageMeta = {
   dashboard: {
@@ -14,6 +17,18 @@ const pageMeta = {
   'create-order': {
     title: 'Tạo đơn hàng mới',
     sub: 'Điền thông tin gửi nhận và dịch vụ vận chuyển',
+  },
+  products: {
+    title: 'Danh mục sản phẩm (SKU)',
+    sub: 'Lưu sẵn thông số hàng hóa để chọn nhanh khi tạo đơn',
+  },
+  requests: {
+    title: 'Yêu cầu & Khiếu nại',
+    sub: 'Gửi và theo dõi yêu cầu hỗ trợ vận đơn theo thời gian thực',
+  },
+  settings: {
+    title: 'Cài đặt hệ thống',
+    sub: 'Chuyển đổi ngôn ngữ hiển thị và xem bảng giá vận chuyển',
   },
   faq: {
     title: 'Trợ giúp & FAQ',
@@ -59,9 +74,11 @@ export default function Header({
   onLogout,
   onOpenProfile,
   onOpenChangePassword,
+  onOpenSettings,
   currentPage,
   onPageChange,
 }) {
+  const { lang, t } = useI18n()
   const [openBell, setOpenBell] = useState(false)
   const [alerts, setAlerts] = useState([])
   const [loading, setLoading] = useState(false)
@@ -71,19 +88,26 @@ export default function Header({
   const isStaff = roles.some((r) =>
     ['ADMIN', 'DISPATCHER', 'WAREHOUSE_STAFF'].includes(r),
   )
-  const meta = pageMeta[currentPage] || pageMeta.dashboard
+  const pageKey = pageMeta[currentPage] ? currentPage : 'dashboard'
+  const meta = {
+    title: t(`page.${pageKey}.title`, pageMeta[pageKey].title),
+    sub: t(`page.${pageKey}.sub`, pageMeta[pageKey].sub),
+  }
 
-  async function loadAlerts() {
+  const loadAlerts = useCallback(async () => {
     setLoading(true)
     try {
       const data = await apiRequest('/api/dashboard/summary')
+      const isEn = lang === 'en'
       const next = []
       if (!user?.phone) {
         next.push({
           id: 'missing-phone',
           tone: 'warn',
-          title: 'Chưa cập nhật số điện thoại',
-          desc: 'Bổ sung SĐT trong Hồ sơ cá nhân để tạo đơn hàng.',
+          title: isEn ? 'Phone number not set' : 'Chưa cập nhật số điện thoại',
+          desc: isEn
+            ? 'Add your phone in Profile before creating orders.'
+            : 'Bổ sung SĐT trong Hồ sơ cá nhân để tạo đơn hàng.',
           action: () => onOpenProfile?.(),
         })
       }
@@ -91,17 +115,38 @@ export default function Header({
         next.push({
           id: 'created',
           tone: 'info',
-          title: `${data.created} đơn mới chờ phân công`,
-          desc: 'Mở Điều phối để giao cho shipper gần nhất.',
+          title: isEn
+            ? `${data.created} new orders awaiting dispatch`
+            : `${data.created} đơn mới chờ phân công`,
+          desc: isEn
+            ? 'Open Dispatch to assign shippers.'
+            : 'Mở Điều phối để giao cho shipper gần nhất.',
           action: () => onPageChange?.('dispatch'),
+        })
+      }
+      if (data.openRequests > 0) {
+        next.push({
+          id: 'open-requests',
+          tone: 'warn',
+          title: isEn
+            ? `${data.openRequests} open support ticket(s)`
+            : `${data.openRequests} yêu cầu / khiếu nại chờ xử lý`,
+          desc: isEn
+            ? 'Click to open Requests & Claims.'
+            : 'Bấm để mở trang Yêu cầu / Khiếu nại.',
+          action: () => onPageChange?.('requests'),
         })
       }
       if (data.failedOrReturned > 0) {
         next.push({
           id: 'failed',
           tone: 'danger',
-          title: `${data.failedOrReturned} đơn giao thất bại / hoàn`,
-          desc: 'Kiểm tra lại để liên hệ khách giao lại.',
+          title: isEn
+            ? `${data.failedOrReturned} failed / returned orders`
+            : `${data.failedOrReturned} đơn giao thất bại / hoàn`,
+          desc: isEn
+            ? 'Review to reschedule or return.'
+            : 'Kiểm tra lại để liên hệ khách giao lại.',
           action: () => onPageChange?.('orders'),
         })
       }
@@ -109,8 +154,12 @@ export default function Header({
         next.push({
           id: 'today',
           tone: 'ok',
-          title: `Hôm nay có ${data.todayOrders} đơn phát sinh`,
-          desc: 'Xem chi tiết trong Dashboard tổng quan.',
+          title: isEn
+            ? `${data.todayOrders} orders created today`
+            : `Hôm nay có ${data.todayOrders} đơn phát sinh`,
+          desc: isEn
+            ? 'View details inside Dashboard.'
+            : 'Xem chi tiết trong Dashboard tổng quan.',
           action: () => onPageChange?.('dashboard'),
         })
       }
@@ -120,11 +169,17 @@ export default function Header({
     } finally {
       setLoading(false)
     }
-  }
+  }, [isStaff, lang, onOpenProfile, onPageChange, user?.phone])
 
   useEffect(() => {
     loadAlerts()
-  }, [currentPage, user?.phone])
+  }, [loadAlerts])
+
+  useAutoRefresh(loadAlerts, {
+    topics: ['orders', 'requests'],
+    fallbackMs: 60000,
+    enabled: true,
+  })
 
   useEffect(() => {
     function handleOutside(event) {
@@ -144,7 +199,7 @@ export default function Header({
   return (
     <header className="topbar">
       <button className="menu-button" onClick={onMenu} aria-label="Mở menu">
-        ☰
+        <MenuIcon size={22} />
       </button>
       <div>
         <h1>{meta.title}</h1>
@@ -157,7 +212,7 @@ export default function Header({
             className="primary-button header-create-btn"
             onClick={() => onPageChange?.('create-order')}
           >
-            + Tạo đơn
+            {t('header.createOrder')}
           </button>
         )}
         <div className="notif-menu" ref={bellRef}>
@@ -171,19 +226,20 @@ export default function Header({
               if (nextOpen) loadAlerts()
             }}
           >
-            ♢{alerts.length > 0 && <span className="notification-dot" />}
+            <BellIcon size={18} />
+            {alerts.length > 0 && <span className="notification-dot" />}
           </button>
 
           {openBell && (
             <div className="notif-popover" role="menu">
               <div className="notif-head">
-                <strong>Thông báo</strong>
-                <span>{alerts.length} mục</span>
+                <strong>{t('header.notifications')}</strong>
+                <span>{alerts.length} {t('header.items')}</span>
               </div>
               {loading ? (
-                <p className="notif-empty">Đang kiểm tra...</p>
+                <p className="notif-empty">{t('header.checking')}</p>
               ) : alerts.length === 0 ? (
-                <p className="notif-empty">Không có thông báo mới 🎉</p>
+                <p className="notif-empty">{t('header.noNotif')}</p>
               ) : (
                 <div className="notif-list">
                   {alerts.map((item) => (
@@ -211,6 +267,7 @@ export default function Header({
           onLogout={onLogout}
           onOpenProfile={onOpenProfile}
           onOpenChangePassword={onOpenChangePassword}
+          onOpenSettings={onOpenSettings}
         />
       </div>
     </header>
